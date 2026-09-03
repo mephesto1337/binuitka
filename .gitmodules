@@ -1,0 +1,6 @@
+[submodule "resources/nuitka"]
+	path = resources/nuitka
+	url = https://github.com/Nuitka/Nuitka
+[submodule "resources/binaryninja-api"]
+	path = resources/binaryninja-api
+	url = https://github.com/Vector35/binaryninja-api
