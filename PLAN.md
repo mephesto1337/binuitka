@@ -6,8 +6,8 @@ executables. It automates the recovery of Nuitka's serialized constants (`consta
 Python/Nuitka C-API types, and uses High-Level IL (HLIL) behavioral analysis to rename and type
 stripped function implementations (e.g., recovering `talk` and `main`).
 
-Sources of the current Nuitka version are located in `resources/nuitka`.
-Sources of the Binary Ninja Python API are located in `resources/binaryninja`
+Sources of the current Nuitka version are located in `resources/nuitka/`.
+Sources of the Binary Ninja Python API are located in `resources/binaryninja-api/`
 
 You should put all code into `src` directory.
 
