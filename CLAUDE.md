@@ -1,59 +1,158 @@
 # Nuitka Binary Ninja Plugin: Architecture & Development Context
 
 ## 1. Project Overview
-This plugin aims to deobfuscate Nuitka-compiled Python extension modules (`.so`) and standalone
+
+This plugin deobfuscates Nuitka-compiled Python extension modules (`.so`) and standalone
 executables. It automates the recovery of Nuitka's serialized constants (`constant_bin`), injects
 Python/Nuitka C-API types, and uses High-Level IL (HLIL) behavioral analysis to rename and type
-stripped function implementations (e.g., recovering `talk` and `main`).
+stripped function implementations.
 
 Sources of the current Nuitka version are located in `resources/nuitka/`.
 Sources of the Binary Ninja Python API are located in `resources/binaryninja-api/`
 
-You should put all code into `src` directory.
+You should put all code into the `src` directory.
+
+The code must be a valid Binary Ninja plugin, so do not forget about `__init__.py` with plugin
+registration and the `plugin.json` file. The entry point of the plugin is
+`binuitka.start_analysis`, taking a single argument: the `BinaryView` of the file.
+**It must return the started `BackgroundTaskThread`** -- `tests/test.py` calls `.join()` on the
+return value.
+
+### Status
+
+Implemented and passing. `python tests/test.py` exits 0; `ruff format`, `ruff check`, `pylint`
+(10.00/10) and `pyright` (0 errors) are all clean.
+
+Recovery is verified end to end on both fixtures:
+
+```
+hello.so    0x409210 -> hello.say_hello
+            0x413ab0 -> hello.test_function
+class_.so   0x408ec0 -> class_.SampleClass.__init__
+            0x4096c0 -> class_.SampleClass.print_parameter
+            0x409c60 -> class_.SampleClass.__str__
+```
+
+Use those names as the regression baseline. Also expect ~317 CPython types injected, ~118
+prototypes bound to PLT imports, ~100 globals typed, exactly 3 blob sections per fixture, and
+120 (hello) / 128 (class_) named constant slots.
+
+### Environment facts
+
+*   `/home/user/.binaryninja/plugins/binuitka` is a **symlink to `src/`**, so `src/` *is* the
+    package and `plugin.json` lives in `src/`.
+*   Fixtures are built by `tests/build.sh` with **Nuitka 4.2 / CPython 3.14**, `--mode=module`
+    only. `resources/nuitka` is a submodule pinned to the matching Nuitka.
+*   Nuitka internals are **fully stripped** from the fixtures: only ~225 CPython import symbols
+    survive. There is no `loadConstantsBlob`, `Nuitka_Function_New` or `mod_consts` symbol.
+    Everything must be recovered behaviorally.
+*   `ruff` reads a global `~/.config/ruff/ruff.toml`: `line-length = 120`, single quotes.
+*   A Nuitka build directory (`tests/*/*.build/`) is an invaluable oracle:
+    `blobs/__constant.bin` is the exact blob, `blobs/__constant.txt` names its sections, and
+    `module.<name>.c` declares the `mod_consts` struct in slot order. The `*.const` files are
+    Nuitka's internal pickles, *not* the blob.
 
 ## 2. Core Components & Logic
 
+*   **Blob Specification (`spec.py`):**
+    *   `BlobTag` / `CodeFlag` enums plus the anon/special/float-special tables.
+    *   Values are baked in **and** cross-checked at runtime against
+        `resources/nuitka/nuitka/build/include/nuitka/constants_blob_spec.h` via
+        `check_spec_header()`, which logs any drift. That header is deliberately kept in "simple
+        numeric form, so Python code can parse this file directly without a C preprocessor" --
+        always prefer re-reading it over trusting memory, since Nuitka renumbers between releases.
+*   **Blob Parsing (`blob.py`):**
+    *   Pure Python, no Binary Ninja dependency, so it can be tested directly against
+        `blobs/__constant.bin`.
+    *   Mirrors `nuitka/build/static_src/HelpersConstantsBlob.c`. Tags dispatch through a
+        `_build_handlers()` table rather than one giant `if` chain.
 *   **Type Injection (`types_mapper.py`):**
-    *   Injects baseline `Nuitka_FunctionObject` structures.
-    *   Auto-discovers and parses `Python.h` via `bv.parse_types_from_string` and Clang `-I`
-        options. Clang might need additionnal include directories to work.
-    *   Crucially, extracts `.types` (structs), `.functions` (prototypes mapped to PLT imports), and
+    *   Injects a faithful `Nuitka_FunctionObject` (see quirks below).
+    *   Auto-discovers and parses `Python.h` via `bv.parse_types_from_string` with Clang `-I`
+        options; extracts `.types` (structs), `.functions` (prototypes mapped to PLT imports) and
         `.variables` (extern globals).
+    *   `detect_python_version()` reads the `cpython-3XY` ABI tag from the filename, then a linked
+        `libpython3.X`, then falls back to the running interpreter.
 *   **Constants Blob Extraction (`extractor.py`):**
-    *   Locates Nuitka's `.rodata` payload (`constant_bin`) by backtracking from `.bytecode\0` or
-        via linear scanning.
-    *   Emulates Nuitka's `loadConstantsBlob` unstreaming logic using a custom `BlobParser`.
-    *   Dynamically builds Binary Ninja UI structures using `StructureBuilder` (with `.packed =
-        True` to prevent padding glitches).
-    *   Uses a `NuitkaBlobTag` Enum to label variable types (strings, ints, floats, tuples).
-        Recursion depth for collections (`MAX_UNPACK_DEPTH`) is capped to prevent struct bloat.
+    *   Locates `constant_bin` by scanning for `.bytecode\0` and *validating each hit by decoding
+        it*, with a bounded backtrack for older Nuitka layouts that do not put `.bytecode` first.
+    *   Builds Binary Ninja structures with `StructureBuilder` (`.packed = True` -- correct **here**,
+        because blob layout has no alignment padding).
+    *   Recursion depth for collections (`MAX_UNPACK_DEPTH`) is capped to prevent struct bloat.
+        The cap applies to *struct emission only*; parsing always consumes the full stream so the
+        byte stream never desynchronizes.
 *   **HLIL Behavioral Analysis (`hlil.py`):**
     *   Recursively walks the IL AST (`walk_il`) because `HLIL_CALL` operations are often deeply
         nested inside assignments.
-    *   Uses Python 3.10 structural pattern matching (`match`) on `HighLevelILCall` nodes to find
-        calls with 5+ parameters (indicative of `Nuitka_Function_New`).
-    *   Safely extracts constant pointers or dereferenced BSS addresses using a dedicated
-        `extract_address_from_expr` helper to prevent `AttributeError` on `Undetermined` data-flow
-        objects.
-    *   Maps the `mod_consts` `.bss` array to the parsed Python strings, linking the dynamically
-        assigned names (e.g., `talk`) back to the static C implementations.
+    *   Uses structural pattern matching (`match`) on HLIL nodes; finds calls with 5+ parameters
+        (indicative of `Nuitka_Function_New`).
+    *   `extract_address_from_expr` returns a constant address; `extract_load_address` returns the
+        address a value was *loaded from*. Both tolerate `Undetermined` data flow.
+    *   Maps `mod_consts` / `global_constants` `.bss` arrays to parsed Python strings, linking
+        dynamically assigned names back to the static C implementations.
 
-The code must be a valid Ninja plugin, so do not forget about `__init__.py` with plugin
-registrationn and the `plugin.json` file. The entry point of the plugi should be
-`binuitka.start_analysis`. This function takes a signle argument: the `BinaryView` of the file.
+## 3. Verified Nuitka Formats
 
-## 3. Key Technical Fixes & Discovered Quirks
+### Constants blob container
 
-| Domain                  | Problem Encountered                                                            | Solution Applied                                                                                                                       |
-| :---                    | :---                                                                           | :---                                                                                                                                   |
-| **Binja API (Types)**   | `BinaryView.parse_types_from_source_file` doesn't exist.                       | Used `parse_types_from_string(f'#include "{path}"', options=[...])`.                                                                   |
-| **Binja API (Structs)** | `Type.structureType` is invalid; `StructureBuilder` crashed on `.build()`.     | Use `struct_builder.immutable_copy()` directly without invalid wrappers.                                                               |
-| **Binja API (Padding)** | 1-byte glitches on string arrays and structs.                                  | Set `StructureBuilder.packed = True` and use `Type.array(Type.char(), size)`.                                                          |
-| **Nuitka Constants**    | Desynchronized parser during `CodeObject` tag (`C`) reading.                   | Updated bitmasks to Python 3.14 specs: `128` (QUALNAME), `256` (FREE_VARS), `512` (KW_ONLY), `1024` (POS_ONLY).                        |
-| **Nuitka Functions**    | Functions are not statically named; strings are loaded via `mod_consts` array. | Parsed `constant_bin` to recreate `mod_consts`, tracked `loadConstantsBlob` BSS address, and dereferenced it in `Nuitka_Function_New`. |
-| **HLIL Data Flow**      | Extracting `arg.value.value` crashed on non-constant `Undetermined` variables. | Wrapped extraction in `extract_address_from_expr` with `getattr` safety checks.                                                        |
+```
+<name cstring> <uint32 payload_size> <payload>   (repeated, no terminator)
+payload := <uint16 count> <count tagged constants> <END '.'>
+```
 
-## 4. Test
+*   Section `".bytecode"` comes first (usually 0 constants), then `""` (Nuitka's
+    `global_constants`, 106 entries), then one section **per module**, named after the module.
+*   Every real section's constants decode to exactly `declared_end - 1`, with a trailing `END`
+    (`0x2e`) byte. **This is the validity check that rejects rodata that merely looks like a
+    header** -- without it the scan invents spurious trailing sections.
+*   Integers are little-endian VLQ (`_unpackVariableLength`): 7 bits per byte, continuation in the
+    high bit.
+*   `CODE_OBJECT` field order: `flags` (VLQ), `name` (constant), `line_number` (VLQ, +1),
+    `arg_names` (constant), `arg_count` (VLQ), then `qualname` / `free_vars` / `kw_only` /
+    `pos_only` each only if its flag bit is set.
+
+### Runtime linkage
+
+```c
+loadConstantsBlob(tstate, &mod_consts, "hello");          /* 3 args */
+Nuitka_Function_New(impl, name, qualname, code_object,    /* 12 args on Py3, 8 on Py2 */
+                    defaults, kw_defaults, annotations, module,
+                    doc, closure, closure_given, type_params);
+```
+
+*   `mod_consts` slot *i* lives at `base + 8*i` and corresponds to constant *i* of that module's
+    blob section, in order. Confirmed against the `struct ModuleConstants` declaration in
+    `module.<name>.c`.
+*   Finding the arrays: identify the `loadConstantsBlob` **call target** by majority vote over
+    3-argument calls whose third argument points to a string matching a known module name, then
+    accept every call to that target. This is what recovers `global_constants` too -- its name is
+    the empty string, far too weak a signal to match on its own.
+*   `Nuitka_Function_New` arg1 (name) and arg2 (qualname) may be served from **either** the
+    module's `mod_consts` **or** the shared `global_constants`, so resolve against both.
+    arg2 is `NULL` for module-level functions; prefer it when present, since it carries the
+    qualified name (`SampleClass.__init__`).
+*   In HLIL these arrive as `HLIL_VAR` initialised from `HLIL_DEREF(HLIL_CONST_PTR)`, e.g.
+    `rsi_24 = data_44bd00`, so follow the single variable definition to get the slot address.
+
+## 4. Key Technical Fixes & Discovered Quirks
+
+| Domain                       | Problem Encountered                                                        | Solution Applied                                                                                                                                                                                                                                                                                                   |
+| :---                         | :---                                                                       | :---                                                                                                                                                                                                                                                                                                               |
+| **Binja API (Types)**        | `BinaryView.parse_types_from_source_file` doesn't exist.                   | Used `parse_types_from_string(f'#include "{path}"', options=[...])`.                                                                                                                                                                                                                                               |
+| **Binja API (Structs)**      | `Type.structureType` is invalid; `StructureBuilder` crashed on `.build()`. | Use `struct_builder.immutable_copy()` directly without invalid wrappers.                                                                                                                                                                                                                                           |
+| **Binja API (Padding)**      | 1-byte glitches on string arrays and blob structs.                         | Set `StructureBuilder.packed = True` and use `Type.array(Type.char(), size)` -- **for blob layout only**, see below.                                                                                                                                                                                               |
+| **Binja API (Named types)**  | Enclosing struct collapsed to width 0.                                     | `Type.named_type_reference(...)` reports width 0 unresolved; pass `width=` explicitly.                                                                                                                                                                                                                             |
+| **Binja API (Prototypes)**   | `function.function_type = t` silently did nothing.                         | `Function.function_type` does not exist. Use `function.set_user_type(t)`.                                                                                                                                                                                                                                          |
+| **Binja API (Parse result)** | `parsed.functions` entries raised `NotImplementedError` on `.name`.        | `.types` / `.functions` / `.variables` are dicts **keyed by `QualifiedName`** with the type as the value. Iterate `.items()`; do not read `.name` off values.                                                                                                                                                       |
+| **Clang includes**           | `limits.h` / `uintptr_t` not found when parsing `Python.h`.                | Add a clang builtin-header dir. Try **Binary Ninja's bundled `<install>/clang/include` first**; a newer system clang emits `stdint.h` its parser rejects. Never mix two clang versions in one parse.                                                                                                                |
+| **Nuitka Constants**         | Desynchronized parser during `CodeObject` tag (`C`) reading.               | Nuitka 4.2 bitmasks are **`1` (QUALNAME), `2` (FREE_VARS), `4` (KW_ONLY), `8` (POS_ONLY)** -- *not* 128/256/512/1024. Parsed from `constants_blob_spec.h`.                                                                                                                                                          |
+| **Nuitka Functions**         | Functions are not statically named; strings load via `mod_consts`.         | Parsed `constant_bin` to recreate `mod_consts`, tracked the `loadConstantsBlob` BSS address, and dereferenced it in `Nuitka_Function_New`.                                                                                                                                                                          |
+| **Nuitka qualnames**         | All methods of a class collapsed onto the class name.                      | A code object's stored qualname field is the **enclosing class**, not the full qualname. Read the qualname from `Nuitka_Function_New` arg2 instead.                                                                                                                                                                 |
+| **Nuitka_FunctionObject**    | Hand-written layout did not match the header.                              | Build it from `compiled_function.h` with **natural alignment (not packed)** -- `bool m_args_simple` at `0x50` pads to `0x58`. Version-gate `m_args_pos_only_count`/`m_vectorcall` (3.8+), `m_kwdefaults`/`m_annotations`/`m_qualname` (3.0+), `m_type_params` (3.12+), `m_annotate` (3.14+). Total 240 bytes on 3.14. |
+| **HLIL Data Flow**           | Extracting `arg.value.value` crashed on `Undetermined` variables.          | Wrapped extraction in `extract_address_from_expr` with `getattr` safety checks.                                                                                                                                                                                                                                    |
+| **Blob scanning**            | `.bytecode\0` also appears as a plain string literal (`strcmp` operand).   | Validate every candidate by actually decoding it; pick the hit yielding the most sections.                                                                                                                                                                                                                         |
+
+## 5. Test
 
 Once written, you should amend your code with:
 * format your code with `ruff format src/`
@@ -61,7 +160,19 @@ Once written, you should amend your code with:
 * apply any lints given from `pylint src/` and `pyright src/`
 * format your code with `ruff format src/`
 
-
 Then test your code with `python tests/test.py`. This command will run a headless analysis of each
 `.so` file created into `tests/` directory. Scan the output for errors and fix them if the exit
 value is not 0.
+
+Note that `tests/test.py` prints nothing from the plugin: Binary Ninja's logger is not attached to
+stdout, so **exit 0 alone does not prove the analysis did anything**. To see results, call
+`binaryninja.log.log_to_stdout(binaryninja.LogLevel.InfoLog)` before importing `binuitka` in a
+scratch script. A full-analysis load takes a few minutes per fixture; `bv.create_database(...)`
+and reloading the `.bndb` makes iteration much faster.
+
+## 6. Known Scope
+
+*   Validated only against `--mode=module` builds, since that is all `tests/build.sh` produces.
+    Standalone-executable support needs a fixture; the blob-location logic is entry-point agnostic,
+    so it should be an additive change rather than a rewrite.
+*   Only x86-64 Linux ELF has been exercised.

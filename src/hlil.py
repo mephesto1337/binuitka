@@ -1,0 +1,491 @@
+"""Recover Nuitka function names by reading behaviour out of the HLIL.
+
+Nuitka never names the C implementation of a compiled Python function.  The
+link between the two is made at runtime::
+
+    loadConstantsBlob(tstate, &mod_consts, "hello");
+    ...
+    Nuitka_Function_New(impl, mod_consts[4], NULL, mod_consts[0], ...);
+
+So the recovery runs in two steps: find the ``loadConstantsBlob`` call to learn
+where ``mod_consts`` lives, then read the constant index out of every
+``Nuitka_Function_New`` call to map an implementation onto its Python name.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Iterator
+from typing import Any, Final
+
+from binaryninja import (
+    BinaryView,
+    HighLevelILAddressOf,
+    HighLevelILCall,
+    HighLevelILConst,
+    HighLevelILConstPtr,
+    HighLevelILDeref,
+    HighLevelILImport,
+    HighLevelILInstruction,
+    HighLevelILVar,
+    SectionSemantics,
+    Symbol,
+    SymbolType,
+)
+
+from .blob import CodeObject, Constant
+from .extractor import BlobLocation, member_name
+
+#: ``loadConstantsBlob(tstate, output, name)``.
+LOADER_PARAM_COUNT: Final = 3
+
+#: ``Nuitka_Function_New()`` takes 8 arguments on Python 2 and 12 on Python 3;
+#: anything with fewer than this cannot be it.
+MIN_FUNCTION_NEW_PARAMS: Final = 5
+
+#: Longest module name accepted while probing a candidate loader call.
+MAX_MODULE_NAME: Final = 256
+
+#: Bound on how far a variable definition chain is followed.
+MAX_DEFINITION_DEPTH: Final = 8
+
+
+@dataclasses.dataclass
+class ModuleConstants:
+    """A constants array located in the binary.
+
+    This covers both a module's ``mod_consts`` and Nuitka's shared
+    ``global_constants``, which is the array named "" in the blob.
+    """
+
+    name: str
+    address: int
+    constants: list[Constant]
+    pointer_size: int = 8
+
+    @property
+    def is_global(self) -> bool:
+        """Whether this is the shared ``global_constants`` array."""
+
+        return self.name == ''
+
+    @property
+    def display_name(self) -> str:
+        """A name usable in symbols and comments."""
+
+        return 'global_constants' if self.is_global else self.name
+
+    def slot_index(self, address: int) -> int | None:
+        """Return the ``mod_consts`` index a load address refers to."""
+
+        if address < self.address:
+            return None
+
+        offset = address - self.address
+        if offset % self.pointer_size:
+            return None
+
+        index = offset // self.pointer_size
+        return index if index < len(self.constants) else None
+
+    def slot(self, address: int) -> Constant | None:
+        """Return the constant a load address refers to, if any."""
+
+        index = self.slot_index(address)
+        return None if index is None else self.constants[index]
+
+    @property
+    def end(self) -> int:
+        """Address just past the last ``mod_consts`` slot."""
+
+        return self.address + self.pointer_size * len(self.constants)
+
+
+@dataclasses.dataclass
+class RecoveredFunction:
+    """One C implementation matched to the Python function it implements."""
+
+    address: int
+    name: str
+    module: str
+    qualname: str | None = None
+    code: CodeObject | None = None
+
+
+@dataclasses.dataclass
+class HlilResult:
+    """Everything the behavioural pass managed to recover."""
+
+    arrays: list[ModuleConstants] = dataclasses.field(default_factory=list)
+    functions: list[RecoveredFunction] = dataclasses.field(default_factory=list)
+    renamed: int = 0
+    slots_named: int = 0
+
+
+def walk_il(instruction: HighLevelILInstruction) -> Iterator[HighLevelILInstruction]:
+    """Yield *instruction* and every nested expression below it.
+
+    Calls are routinely buried inside assignments and conditions, so matching
+    only on top-level instructions misses most of them.
+    """
+
+    yield instruction
+
+    for operand in getattr(instruction, 'operands', ()):
+        if isinstance(operand, HighLevelILInstruction):
+            yield from walk_il(operand)
+        elif isinstance(operand, list):
+            for element in operand:
+                if isinstance(element, HighLevelILInstruction):
+                    yield from walk_il(element)
+
+
+def iter_calls(bv: BinaryView) -> Iterator[HighLevelILCall]:
+    """Yield every HLIL call in the binary, once each."""
+
+    for function in bv.functions:
+        hlil = function.hlil
+        if hlil is None:
+            continue
+
+        seen: set[int] = set()
+
+        for block in hlil:
+            for instruction in block:
+                for node in walk_il(instruction):
+                    if isinstance(node, HighLevelILCall) and node.expr_index not in seen:
+                        seen.add(node.expr_index)
+                        yield node
+
+
+def _definition_source(expression: HighLevelILVar) -> HighLevelILInstruction | None:
+    """Return the sole defining expression of a variable, if there is one."""
+
+    hlil = getattr(expression, 'function', None)
+    if hlil is None:
+        return None
+
+    try:
+        definitions = hlil.get_var_definitions(expression.var)
+    except (AttributeError, TypeError):
+        return None
+
+    # Several definitions means the value is not a single static constant.
+    if len(definitions) != 1:
+        return None
+
+    return getattr(definitions[0], 'src', None)
+
+
+def extract_address_from_expr(  # pylint: disable=too-many-return-statements
+    expression: Any, depth: int = 0
+) -> int | None:
+    """Extract a constant address from *expression*, or return ``None``.
+
+    Data-flow results are frequently ``Undetermined``, and the various
+    ``value``/``constant`` attributes are missing rather than empty on those, so
+    every access here has to tolerate absence.
+    """
+
+    if depth > MAX_DEFINITION_DEPTH or not isinstance(expression, HighLevelILInstruction):
+        return None
+
+    match expression:
+        case HighLevelILConstPtr(constant=int() as address):
+            return address
+        case HighLevelILConst(constant=int() as address):
+            return address
+        case HighLevelILImport(constant=int() as address):
+            return address
+        case HighLevelILAddressOf():
+            return extract_address_from_expr(expression.src, depth + 1)
+        case HighLevelILVar():
+            source = _definition_source(expression)
+            if source is None:
+                return _address_from_value(expression)
+            return extract_address_from_expr(source, depth + 1)
+
+    return _address_from_value(expression)
+
+
+def _address_from_value(expression: Any) -> int | None:
+    """Fall back to Binary Ninja's data flow for a constant value."""
+
+    value = getattr(expression, 'value', None)
+    if value is None:
+        return None
+
+    if not getattr(value, 'is_constant', False):
+        return None
+
+    address = getattr(value, 'value', None)
+    return address if isinstance(address, int) else None
+
+
+def extract_load_address(expression: Any, depth: int = 0) -> int | None:
+    """Return the address a value was *loaded from*, rather than its value.
+
+    ``mod_consts[4]`` reaches the call as a variable initialised from a
+    dereference, so the interesting address is the one inside that dereference.
+    """
+
+    if depth > MAX_DEFINITION_DEPTH or not isinstance(expression, HighLevelILInstruction):
+        return None
+
+    match expression:
+        case HighLevelILDeref():
+            return extract_address_from_expr(expression.src, depth + 1)
+        case HighLevelILVar():
+            source = _definition_source(expression)
+            if source is not None:
+                return extract_load_address(source, depth + 1)
+
+    return None
+
+
+def _read_cstring(bv: BinaryView, address: int, limit: int = MAX_MODULE_NAME) -> str | None:
+    data = bv.read(address, limit)
+    if not data:
+        return None
+
+    end = data.find(b'\x00')
+    if end < 0:
+        return None
+
+    try:
+        return data[:end].decode('ascii')
+    except UnicodeDecodeError:
+        return None
+
+
+def _is_data_address(bv: BinaryView, address: int) -> bool:
+    for section in bv.get_sections_at(address):
+        if section.semantics in (
+            SectionSemantics.ReadWriteDataSectionSemantics,
+            SectionSemantics.ReadOnlyDataSectionSemantics,
+        ):
+            return True
+
+    for segment in bv.segments:
+        if segment.start <= address < segment.end:
+            return bool(segment.writable)
+
+    return False
+
+
+def _loader_candidates(bv: BinaryView, names: set[str]) -> dict[int, int]:
+    """Count, per call target, how many module names it is called with.
+
+    ``loadConstantsBlob`` is the only function invoked once per module with that
+    module's name, so the target accumulating the most hits is it.
+    """
+
+    scores: dict[int, int] = {}
+
+    for call in iter_calls(bv):
+        if len(call.params) != LOADER_PARAM_COUNT:
+            continue
+
+        target = extract_address_from_expr(call.dest)
+        if target is None:
+            continue
+
+        name_address = extract_address_from_expr(call.params[2])
+        if name_address is None:
+            continue
+
+        if _read_cstring(bv, name_address) in names:
+            scores[target] = scores.get(target, 0) + 1
+
+    return scores
+
+
+def find_constant_arrays(bv: BinaryView, location: BlobLocation) -> list[ModuleConstants]:
+    """Locate every constants array by way of its ``loadConstantsBlob`` call.
+
+    Module names are matched first because they are distinctive; the resulting
+    call target then also yields ``global_constants``, whose name is the empty
+    string and so would be far too weak a signal on its own.
+    """
+
+    sections = {section.name: section for section in location.sections if section.constants}
+    module_names = {section.name for section in location.module_sections()}
+
+    scores = _loader_candidates(bv, module_names)
+    if not scores:
+        return []
+
+    loader = max(scores, key=lambda address: scores[address])
+    pointer_size = bv.address_size or 8
+    found: dict[str, ModuleConstants] = {}
+
+    for call in iter_calls(bv):
+        if len(call.params) != LOADER_PARAM_COUNT:
+            continue
+
+        if extract_address_from_expr(call.dest) != loader:
+            continue
+
+        name_address = extract_address_from_expr(call.params[2])
+        if name_address is None:
+            continue
+
+        name = _read_cstring(bv, name_address)
+        if name is None or name not in sections or name in found:
+            continue
+
+        base = extract_address_from_expr(call.params[1])
+        if base is None or not _is_data_address(bv, base):
+            continue
+
+        found[name] = ModuleConstants(
+            name=name,
+            address=base,
+            constants=sections[name].constants,
+            pointer_size=pointer_size,
+        )
+
+    return list(found.values())
+
+
+def _constant_text(constant: Constant | None) -> str | None:
+    if constant is None:
+        return None
+
+    value = constant.value
+    if isinstance(value, str) and value:
+        return value
+
+    return None
+
+
+def _resolve_slot(expression: Any, arrays: list[ModuleConstants]) -> tuple[ModuleConstants, Constant] | None:
+    """Resolve a call argument to the constant slot it was loaded from."""
+
+    address = extract_load_address(expression)
+    if address is None:
+        return None
+
+    for array in arrays:
+        constant = array.slot(address)
+        if constant is not None:
+            return array, constant
+
+    return None
+
+
+def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[RecoveredFunction]:
+    """Match ``Nuitka_Function_New`` call sites to implementation addresses.
+
+    The signature is ``(c_code, name, qualname, code_object, ...)`` on Python 3,
+    so the name comes from argument 1 and the more specific qualified name, when
+    the function is not module level, from argument 2.  Either may be served out
+    of the shared ``global_constants`` array rather than the module's own.
+    """
+
+    modules = [array for array in arrays if not array.is_global]
+    fallback = modules[0].display_name if len(modules) == 1 else 'nuitka'
+    recovered: dict[int, RecoveredFunction] = {}
+
+    for call in iter_calls(bv):
+        if len(call.params) < MIN_FUNCTION_NEW_PARAMS:
+            continue
+
+        implementation = extract_address_from_expr(call.params[0])
+        if implementation is None or bv.get_function_at(implementation) is None:
+            continue
+
+        slots = [_resolve_slot(parameter, arrays) for parameter in call.params[1:]]
+        resolved = [slot for slot in slots if slot is not None]
+
+        name = _constant_text(slots[0][1]) if slots[0] is not None else None
+        if name is None:
+            continue
+
+        qualname = _constant_text(slots[1][1]) if len(slots) > 1 and slots[1] is not None else None
+        code = next(
+            (constant.value for _, constant in resolved if isinstance(constant.value, CodeObject)),
+            None,
+        )
+
+        # Attribute the function to whichever module supplied one of its
+        # constants; module-level names often come from the global array only.
+        owner = next((array for array, _ in resolved if not array.is_global), None)
+
+        recovered[implementation] = RecoveredFunction(
+            address=implementation,
+            name=name,
+            module=owner.display_name if owner is not None else fallback,
+            qualname=qualname,
+            code=code,
+        )
+
+    return list(recovered.values())
+
+
+def annotate_constants(bv: BinaryView, module: ModuleConstants) -> int:
+    """Name and comment each slot of a constants array in the data view."""
+
+    named = 0
+
+    for index, constant in enumerate(module.constants):
+        address = module.address + index * module.pointer_size
+        name = f'{module.display_name}_{member_name(index, constant)}'
+
+        try:
+            bv.define_user_data_var(address, 'void*', name)
+        except (ValueError, TypeError):
+            continue
+
+        bv.set_comment_at(address, f'{module.display_name}[{index}] = {constant.describe(80)}')
+        named += 1
+
+    return named
+
+
+def apply_names(bv: BinaryView, recovered: list[RecoveredFunction]) -> int:
+    """Rename the recovered implementations, preferring qualified names."""
+
+    used: set[str] = set()
+    renamed = 0
+
+    for entry in sorted(recovered, key=lambda item: item.address):
+        function = bv.get_function_at(entry.address)
+        if function is None:
+            continue
+
+        base = entry.qualname or entry.name
+        name = f'{entry.module}.{base}'
+
+        if name in used:
+            name = f'{name}_{entry.address:x}'
+        used.add(name)
+
+        bv.define_user_symbol(Symbol(SymbolType.FunctionSymbol, entry.address, name))
+
+        details = [f'Nuitka implementation of {entry.module}.{base}']
+        if entry.code is not None:
+            code = entry.code
+            details.append(f'defined at line {code.line_number}')
+            if code.arg_names:
+                details.append(f'arguments: {", ".join(str(a) for a in code.arg_names)}')
+
+        function.comment = '\n'.join(details)
+        renamed += 1
+
+    return renamed
+
+
+def analyze(bv: BinaryView, location: BlobLocation) -> HlilResult:
+    """Run the full behavioural pass against an already-located blob."""
+
+    result = HlilResult()
+    result.arrays = find_constant_arrays(bv, location)
+
+    for array in result.arrays:
+        result.slots_named += annotate_constants(bv, array)
+
+    result.functions = find_functions(bv, result.arrays)
+    result.renamed = apply_names(bv, result.functions)
+
+    return result
