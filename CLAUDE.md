@@ -33,9 +33,11 @@ class_.so   0x408ec0 -> class_.SampleClass.__init__
             0x409c60 -> class_.SampleClass.__str__
 ```
 
-Use those names as the regression baseline. Also expect ~317 CPython types injected, ~118
-prototypes bound to PLT imports, ~100 globals typed, exactly 3 blob sections per fixture, and
-120 (hello) / 128 (class_) named constant slots.
+Those names are the regression baseline, and they now live in `tests/golden/*.json` rather than in
+this document -- the harness compares against the files, so update them with
+`python tests/test.py --update-golden` when a change is intended. Expect ~317 CPython types
+injected, ~118 prototypes bound to PLT imports, ~100 globals typed, exactly 3 blob sections per
+fixture, and 120 (hello) / 128 (class_) named constant slots.
 
 ### Environment facts
 
@@ -160,15 +162,40 @@ Once written, you should amend your code with:
 * apply any lints given from `pylint src/` and `pyright src/`
 * format your code with `ruff format src/`
 
-Then test your code with `python tests/test.py`. This command will run a headless analysis of each
-`.so` file created into `tests/` directory. Scan the output for errors and fix them if the exit
-value is not 0.
+Then run the tests. There are two layers; run the fast one constantly and the slow one before
+declaring anything done.
 
-Note that `tests/test.py` prints nothing from the plugin: Binary Ninja's logger is not attached to
-stdout, so **exit 0 alone does not prove the analysis did anything**. To see results, call
-`binaryninja.log.log_to_stdout(binaryninja.LogLevel.InfoLog)` before importing `binuitka` in a
-scratch script. A full-analysis load takes a few minutes per fixture; `bv.create_database(...)`
-and reloading the `.bndb` makes iteration much faster.
+```bash
+python tests/test_blob.py       # pure python, <1s, no Binary Ninja
+python tests/test.py            # everything, ~1m40s for both fixtures
+python tests/test.py --only hello --skip-blob    # iterate on one fixture
+python tests/test.py --update-golden             # re-record after an intended change
+```
+
+*   **`tests/test_blob.py`** decodes each fixture's `blobs/__constant.bin` and compares every
+    constant against the objects Nuitka pickled into the matching `.const` file, which is exact
+    ground truth (see `tests/oracle.py`). It also checks section names and payload sizes against
+    `blobs/__constant.txt` and asserts `spec.check_spec_header()` is empty, so a submodule bump
+    that renumbers tags fails loudly instead of silently mis-parsing.
+*   **`tests/test.py`** runs the blob checks first, then the headless analysis, then compares the
+    result against `tests/golden/<name>.json` -- blob address and sections, `mod_consts` arrays,
+    every recovered `address -> module.qualname`, and the injected type counts. It also verifies
+    the blob found *in the binary* is byte-identical to the one Nuitka emitted, which separates a
+    location bug from a decoding bug.
+
+Both exit non-zero on failure, and that is now meaningful. `NuitkaAnalysis.run` still swallows
+exceptions (a plugin must not kill Binary Ninja's analysis thread) but records the traceback on
+`task.error`, which the harness inspects; the full Binary Ninja log is captured to
+`tests/binuitka.log` and scanned for `error]` records. Type counts depend on the local `Python.h`
+and so are compared as lower bounds; everything else is exact.
+
+Values `blob.py` deliberately does not reconstruct -- `COMPLEX_SPECIAL`, `GENERIC_ALIAS`,
+`UNION_TYPE`, which CPython builds at load time -- are listed in `KNOWN_UNSUPPORTED_TAGS`. They are
+reported as notes, and the list is strict: fixing one without removing it from the list fails the
+run. The oracle prints the exact value each ought to produce.
+
+A full-analysis load takes about 50s per fixture; `bv.create_database(...)` and reloading the
+`.bndb` would make iteration faster still.
 
 ## 6. Known Scope
 

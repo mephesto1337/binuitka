@@ -1,0 +1,57 @@
+{
+  "fixture": "class_",
+  "blob": {
+    "address": "0x43f1e0",
+    "size": 1869,
+    "sections": [
+      {
+        "name": ".bytecode",
+        "payload_size": 3,
+        "constants": 0
+      },
+      {
+        "name": "",
+        "payload_size": 916,
+        "constants": 106
+      },
+      {
+        "name": "class_",
+        "payload_size": 920,
+        "constants": 22
+      }
+    ]
+  },
+  "arrays": [
+    {
+      "name": "global_constants",
+      "address": "0x44a840",
+      "constants": 106
+    },
+    {
+      "name": "class_",
+      "address": "0x44aca0",
+      "constants": 22
+    }
+  ],
+  "functions": [
+    {
+      "address": "0x408ec0",
+      "name": "class_.SampleClass.__init__"
+    },
+    {
+      "address": "0x4096c0",
+      "name": "class_.SampleClass.print_parameter"
+    },
+    {
+      "address": "0x409c60",
+      "name": "class_.SampleClass.__str__"
+    }
+  ],
+  "renamed": 3,
+  "slots_named": 128,
+  "types": {
+    "types": 317,
+    "functions": 118,
+    "variables": 100
+  }
+}

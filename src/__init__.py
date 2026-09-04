@@ -27,13 +27,18 @@ class NuitkaAnalysis(BackgroundTaskThread):
         self.location: extractor.BlobLocation | None = None
         self.types: types_mapper.TypeImportResult | None = None
         self.result: hlil.HlilResult | None = None
+        #: Traceback of whatever killed the run, so callers can tell a failed
+        #: analysis from one that simply found nothing.  ``run()`` deliberately
+        #: swallows the exception, which otherwise makes failure invisible.
+        self.error: str | None = None
 
     def run(self) -> None:
         try:
             self._run()
         # A plugin must never take the analysis thread down with it.
         except Exception:  # noqa: BLE001  # pylint: disable=broad-exception-caught
-            log.log_error(f'Binuitka failed:\n{traceback.format_exc()}', _LOGGER)
+            self.error = traceback.format_exc()
+            log.log_error(f'Binuitka failed:\n{self.error}', _LOGGER)
             self.progress = 'Binuitka: failed'
 
     def _run(self) -> None:

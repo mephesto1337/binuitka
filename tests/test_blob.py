@@ -1,0 +1,213 @@
+"""Pure-python checks for the blob decoder, using Nuitka's own pickles as truth.
+
+Runs without Binary Ninja and in well under a second::
+
+    python tests/test_blob.py
+
+``tests/test.py`` also runs these first, so a decoding regression is reported
+before the multi-minute Binary Ninja passes start.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import oracle
+from oracle import Fixture, OracleUnavailable, canonical
+
+blob = oracle.import_plugin('blob')
+spec = oracle.import_plugin('spec')
+
+#: Tags the decoder knowingly parses without reconstructing a value: the
+#: children are consumed so the stream stays in sync, but ``_MISSING`` is
+#: stored because CPython builds the real object at load time.  A mismatch on
+#: one of these is expected; a mismatch anywhere else is a bug.  Anything
+#: listed here that *does* match is reported too, so the list cannot go stale.
+KNOWN_UNSUPPORTED_TAGS = frozenset({'COMPLEX_SPECIAL', 'GENERIC_ALIAS', 'UNION_TYPE'})
+
+#: What :func:`oracle.canonical` yields for a value the decoder left as
+#: ``_MISSING``.
+UNSUPPORTED = ('unsupported',)
+
+
+def diff(actual: Any, expected: Any, path: str = '') -> list[tuple[str, str, Any]]:
+    """Compare two canonical forms, separating known gaps from real mismatches.
+
+    Returns ``(kind, path, expected)`` triples where *kind* is ``'gap'`` when
+    the decoder simply did not reconstruct a value, and ``'mismatch'`` when it
+    produced the wrong one.  Walking structurally matters because an
+    unsupported value is usually nested inside a tuple rather than filling a
+    slot on its own.
+    """
+
+    if actual == expected:
+        return []
+
+    if actual == UNSUPPORTED:
+        return [('gap', path, expected)]
+
+    if isinstance(actual, tuple) and isinstance(expected, tuple) and len(actual) == len(expected):
+        found: list[tuple[str, str, Any]] = []
+        for index, (left, right) in enumerate(zip(actual, expected)):
+            found.extend(diff(left, right, f'{path}[{index}]'))
+        if found:
+            return found
+
+    return [('mismatch', path, expected)]
+
+
+class Checks:
+    """Minimal assertion recorder; pytest is not available in this env."""
+
+    def __init__(self) -> None:
+        self.passed = 0
+        self.failures: list[str] = []
+        self.notes: list[str] = []
+
+    def ok(self, condition: bool, message: str) -> bool:
+        if condition:
+            self.passed += 1
+        else:
+            self.failures.append(message)
+        return condition
+
+    def equal(self, actual: Any, expected: Any, message: str) -> bool:
+        return self.ok(actual == expected, f'{message}: got {actual!r}, expected {expected!r}')
+
+    def note(self, message: str) -> None:
+        self.notes.append(message)
+
+    def report(self, title: str) -> bool:
+        for note in self.notes:
+            print(f'  note: {note}')
+        for failure in self.failures:
+            print(f'  FAIL: {failure}')
+
+        status = 'ok' if not self.failures else f'{len(self.failures)} FAILED'
+        print(f'{title}: {self.passed} checks passed, {status}')
+        return not self.failures
+
+
+def check_spec_header(checks: Checks) -> None:
+    """The baked-in tag numbers must still match the pinned Nuitka checkout.
+
+    Nuitka renumbers these between releases; drift silently mis-parses every
+    blob, so it has to fail the suite rather than merely log a warning.
+    """
+
+    if spec.find_spec_header() is None:
+        checks.note('constants_blob_spec.h not found; tag numbers unverified')
+        return
+
+    checks.equal(spec.check_spec_header(), [], 'constants blob spec drift')
+
+
+def check_manifest(checks: Checks, fixture: Fixture) -> list[Any]:
+    """Section names, payload sizes and slot totals must match the manifest."""
+
+    sections = blob.parse_blob(fixture.blob_bytes())
+    manifest = fixture.manifest()
+
+    checks.equal(
+        sorted(section.name for section in sections),
+        sorted(manifest),
+        f'{fixture.name}: section names',
+    )
+
+    for section in sections:
+        entry = manifest.get(section.name)
+        if entry is None:
+            continue
+        checks.equal(
+            section.payload_size,
+            entry['blob_size'],
+            f'{fixture.name}: section {section.name!r} payload size',
+        )
+
+    total = fixture.total_constants()
+    if total is not None:
+        checks.equal(
+            sum(len(section.constants) for section in sections),
+            total,
+            f'{fixture.name}: total constant slots',
+        )
+
+    return sections
+
+
+def check_constants(checks: Checks, fixture: Fixture, sections: list[Any]) -> None:
+    """Every decoded constant must equal the object Nuitka pickled for it."""
+
+    for section in sections:
+        try:
+            truth = fixture.truth(section.name)
+        except OracleUnavailable as error:
+            checks.note(f'{fixture.name}: {error}')
+            return
+
+        label = f'{fixture.name}[{section.name or "<global>"}]'
+        if not checks.equal(len(section.constants), len(truth), f'{label}: constant count'):
+            continue
+
+        for index, (constant, expected) in enumerate(zip(section.constants, truth)):
+            actual_value = canonical(constant.value)
+            expected_value = canonical(expected)
+            tag = constant.tag.name
+            where = f'{label} slot {index} ({tag})'
+
+            differences = diff(actual_value, expected_value)
+
+            if not differences:
+                checks.passed += 1
+                if tag in KNOWN_UNSUPPORTED_TAGS:
+                    checks.failures.append(f'{where}: now decodes correctly, drop it from KNOWN_UNSUPPORTED_TAGS')
+                continue
+
+            mismatches = [entry for entry in differences if entry[0] == 'mismatch']
+            if mismatches:
+                checks.failures.append(f'{where}: got {actual_value!r}, expected {expected_value!r}')
+                continue
+
+            # Only gaps left.  A whole-slot gap must name a tag we already know
+            # about, otherwise the decoder has quietly stopped decoding something.
+            if any(path == '' for _, path, _ in differences) and tag not in KNOWN_UNSUPPORTED_TAGS:
+                checks.failures.append(
+                    f'{where}: value not reconstructed; add the tag to KNOWN_UNSUPPORTED_TAGS or fix it'
+                )
+                continue
+
+            for _, path, wanted in differences:
+                checks.note(f'{where}{path}: known gap, not reconstructed (expected {wanted!r})')
+
+
+def run(fixtures: list[Fixture] | None = None) -> Checks:
+    """Run every pure-python check and return the accumulated result."""
+
+    checks = Checks()
+    check_spec_header(checks)
+
+    if fixtures is None:
+        fixtures = oracle.discover_fixtures()
+
+    usable = [fixture for fixture in fixtures if fixture.has_oracle()]
+    if not usable:
+        checks.failures.append(
+            'no fixture build directories found; run tests/build.sh to produce them '
+            '(the .so alone is not enough, the .build/ tree is the oracle)'
+        )
+        return checks
+
+    for fixture in usable:
+        sections = check_manifest(checks, fixture)
+        check_constants(checks, fixture, sections)
+
+    return checks
+
+
+def main() -> int:
+    return 0 if run().report('blob oracle') else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

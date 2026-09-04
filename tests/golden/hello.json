@@ -1,0 +1,53 @@
+{
+  "fixture": "hello",
+  "blob": {
+    "address": "0x4401e0",
+    "size": 1352,
+    "sections": [
+      {
+        "name": ".bytecode",
+        "payload_size": 3,
+        "constants": 0
+      },
+      {
+        "name": "",
+        "payload_size": 916,
+        "constants": 106
+      },
+      {
+        "name": "hello",
+        "payload_size": 404,
+        "constants": 14
+      }
+    ]
+  },
+  "arrays": [
+    {
+      "name": "global_constants",
+      "address": "0x44b880",
+      "constants": 106
+    },
+    {
+      "name": "hello",
+      "address": "0x44bce0",
+      "constants": 14
+    }
+  ],
+  "functions": [
+    {
+      "address": "0x409210",
+      "name": "hello.say_hello"
+    },
+    {
+      "address": "0x413ab0",
+      "name": "hello.test_function"
+    }
+  ],
+  "renamed": 2,
+  "slots_named": 120,
+  "types": {
+    "types": 317,
+    "functions": 119,
+    "variables": 102
+  }
+}

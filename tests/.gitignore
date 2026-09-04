@@ -1,2 +1,4 @@
 *.so
 *.pyi
+binuitka.log
+__pycache__/
