@@ -182,6 +182,13 @@ python tests/test.py --update-golden             # re-record after an intended c
     every recovered `address -> module.qualname`, and the injected type counts. It also verifies
     the blob found *in the binary* is byte-identical to the one Nuitka emitted, which separates a
     location bug from a decoding bug.
+*   **`tests/negative/`** holds binaries that are deliberately *not* Nuitka builds; the plugin must
+    recover nothing from them. `plain_ext.c` is an ordinary CPython extension compiled with `cc`,
+    carrying two `.bytecode\0` decoys: a bare literal, and one followed by a well-formed section
+    plus a section named `""`. The second decodes as a plausible two-section blob unless
+    `BlobParser._is_complete` rejects the section that does not fill the space it declares --
+    deleting that check makes the negative fixture fail, which is the point of it. False positives
+    matter more than usual here, because the plugin rewrites names and types in place.
 
 Both exit non-zero on failure, and that is now meaningful. `NuitkaAnalysis.run` still swallows
 exceptions (a plugin must not kill Binary Ninja's analysis thread) but records the traceback on
@@ -199,7 +206,9 @@ A full-analysis load takes about 50s per fixture; `bv.create_database(...)` and 
 
 ## 6. Known Scope
 
-*   Validated only against `--mode=module` builds, since that is all `tests/build.sh` produces.
-    Standalone-executable support needs a fixture; the blob-location logic is entry-point agnostic,
-    so it should be an additive change rather than a rewrite.
+*   Validated only against `--mode=module` builds, since that is all `tests/build.sh` produces for
+    the positive fixtures. Standalone-executable support needs a fixture; the blob-location logic is
+    entry-point agnostic, so it should be an additive change rather than a rewrite.
+*   Rejection of non-Nuitka binaries is covered by `tests/negative/` only for a hand-written CPython
+    extension. A Cython-built module would be the next most valuable lookalike.
 *   Only x86-64 Linux ELF has been exercised.

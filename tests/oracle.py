@@ -35,6 +35,7 @@ TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(TESTS_DIR)
 SRC_DIR = os.path.join(ROOT_DIR, 'src')
 GOLDEN_DIR = os.path.join(TESTS_DIR, 'golden')
+NEGATIVE_DIR = os.path.join(TESTS_DIR, 'negative')
 NUITKA_DIR = os.path.join(ROOT_DIR, 'resources', 'nuitka')
 
 
@@ -87,6 +88,9 @@ class Fixture:
     directory: str
     library: str
     build_dir: str
+    #: Set for a binary that is deliberately *not* a Nuitka build, and from
+    #: which the plugin must therefore recover nothing.
+    negative: bool = False
 
     @property
     def blob_path(self) -> str:
@@ -186,6 +190,32 @@ def discover_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
             )
 
     return fixtures
+
+
+def discover_negative_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
+    """Find the binaries that must be recognised as *not* Nuitka builds.
+
+    False positives are the worst failure mode here: the plugin rewrites names
+    and types in place, so latching onto a lookalike corrupts an unrelated
+    binary's analysis.  These fixtures have no build directory and so no
+    oracle -- the expectation is simply that nothing is recovered.
+    """
+
+    directory = os.path.join(tests_dir, 'negative')
+    if not os.path.isdir(directory):
+        return []
+
+    return [
+        Fixture(
+            name=os.path.basename(entry).split('.')[0],
+            directory=directory,
+            library=os.path.join(directory, entry),
+            build_dir='',
+            negative=True,
+        )
+        for entry in sorted(os.listdir(directory))
+        if entry.endswith('.so')
+    ]
 
 
 # --------------------------------------------------------------------------

@@ -161,6 +161,27 @@ def check_blob_matches_oracle(fixture: Fixture, task: Any, checks: test_blob.Che
     checks.ok(found == expected[: len(found)], f'{fixture.name}: blob bytes differ from the ones Nuitka emitted')
 
 
+def check_recovered_nothing(fixture: Fixture, task: Any, checks: test_blob.Checks) -> None:
+    """A non-Nuitka binary must come back empty, not merely without crashing.
+
+    ``tests/negative/plain_ext.c`` deliberately embeds two ".bytecode\0"
+    decoys, including one followed by a well formed section and a section named
+    "" -- so passing this needs the scanner to actually decode each candidate
+    rather than trust the anchor.  Type injection still runs and is expected to.
+    """
+
+    checks.ok(task.location is None, f'{fixture.name}: found a constants blob in a non-Nuitka binary')
+
+    recovery = task.result
+    if recovery is None:
+        checks.passed += 1
+        return
+
+    checks.equal(list(recovery.functions), [], f'{fixture.name}: renamed functions in a non-Nuitka binary')
+    checks.equal(recovery.renamed, 0, f'{fixture.name}: renamed count')
+    checks.equal(recovery.slots_named, 0, f'{fixture.name}: named constant slots')
+
+
 def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, update: bool) -> None:
     """Analyse one fixture and compare the outcome against its golden file."""
 
@@ -172,6 +193,10 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
         task.join()
 
         if not checks.ok(task.error is None, f'{fixture.name}: analysis raised\n{task.error}'):
+            return
+
+        if fixture.negative:
+            check_recovered_nothing(fixture, task, checks)
             return
 
         check_blob_matches_oracle(fixture, task, checks)
@@ -229,7 +254,7 @@ def main() -> int:
     parser.add_argument('--skip-blob', action='store_true', help='skip the pure-python blob checks')
     arguments = parser.parse_args()
 
-    fixtures = oracle.discover_fixtures()
+    fixtures = oracle.discover_fixtures() + oracle.discover_negative_fixtures()
     if arguments.only:
         fixtures = [fixture for fixture in fixtures if fixture.name == arguments.only]
 
@@ -238,11 +263,13 @@ def main() -> int:
         print(f'no fixtures found{target}; run tests/build.sh', file=sys.stderr)
         return 1
 
-    print(f'fixtures: {", ".join(fixture.name for fixture in fixtures)}')
+    labels = [f'{fixture.name} (negative)' if fixture.negative else fixture.name for fixture in fixtures]
+    print(f'fixtures: {", ".join(labels)}')
 
     ok = True
     if not arguments.skip_blob:
-        ok = test_blob.run(fixtures).report('blob oracle') and ok
+        positive = [fixture for fixture in fixtures if not fixture.negative]
+        ok = test_blob.run(positive).report('blob oracle') and ok
 
     binuitka = load_plugin()
 
