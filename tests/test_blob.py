@@ -10,6 +10,7 @@ before the multi-minute Binary Ninja passes start.
 
 from __future__ import annotations
 
+import argparse
 import sys
 from typing import Any
 
@@ -181,6 +182,50 @@ def check_constants(checks: Checks, fixture: Fixture, sections: list[Any]) -> No
                 checks.note(f'{where}{path}: known gap, not reconstructed (expected {wanted!r})')
 
 
+def coverage(fixtures: list[Fixture]) -> tuple[set[str], set[str]]:
+    """Return the blob tags and code-object flags the fixtures exercise.
+
+    Coverage is the honest measure of what a fixture is worth here: the decoder
+    dispatches on tag, and a code object's field *order* depends on its flag
+    bits, so an unexercised flag is an unexercised branch of the trickiest
+    parser in the project.
+    """
+
+    tags: set[str] = set()
+    flags: set[str] = set()
+
+    for fixture in fixtures:
+        if not fixture.has_oracle():
+            continue
+
+        for section in blob.parse_blob(fixture.blob_bytes()):
+            for constant in _walk(section.constants):
+                tags.add(constant.tag.name)
+                if isinstance(constant.value, blob.CodeObject):
+                    flags |= {flag.name for flag in spec.CodeFlag if constant.value.flags & flag.value}
+
+    return tags, flags
+
+
+def _walk(constants: list[Any]) -> Any:
+    for constant in constants:
+        yield constant
+        yield from _walk(constant.children)
+
+
+def report_coverage(fixtures: list[Fixture]) -> None:
+    """Print which tags and code flags the given fixtures reach."""
+
+    tags, flags = coverage(fixtures)
+    all_tags = {tag.name for tag in spec.BlobTag}
+    all_flags = {flag.name for flag in spec.CodeFlag}
+
+    print(f'blob tags:   {len(tags)}/{len(all_tags)}')
+    print(f'  missing:   {", ".join(sorted(all_tags - tags)) or "none"}')
+    print(f'code flags:  {len(flags)}/{len(all_flags)}')
+    print(f'  missing:   {", ".join(sorted(all_flags - flags)) or "none"}')
+
+
 def run(fixtures: list[Fixture] | None = None) -> Checks:
     """Run every pure-python check and return the accumulated result."""
 
@@ -202,11 +247,24 @@ def run(fixtures: list[Fixture] | None = None) -> Checks:
         sections = check_manifest(checks, fixture)
         check_constants(checks, fixture, sections)
 
+    tags, flags = coverage(usable)
+    checks.note(f'{len(tags)}/{len(spec.BlobTag)} blob tags and {len(flags)}/{len(spec.CodeFlag)} code flags exercised')
+
     return checks
 
 
 def main() -> int:
-    return 0 if run().report('blob oracle') else 1
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--coverage', action='store_true', help='report tag and code-flag coverage, then exit')
+    arguments = parser.parse_args()
+
+    fixtures = oracle.discover_fixtures() + oracle.discover_corpus()
+
+    if arguments.coverage:
+        report_coverage(fixtures)
+        return 0
+
+    return 0 if run(fixtures).report('blob oracle') else 1
 
 
 if __name__ == '__main__':

@@ -36,6 +36,7 @@ ROOT_DIR = os.path.dirname(TESTS_DIR)
 SRC_DIR = os.path.join(ROOT_DIR, 'src')
 GOLDEN_DIR = os.path.join(TESTS_DIR, 'golden')
 NEGATIVE_DIR = os.path.join(TESTS_DIR, 'negative')
+CORPUS_DIR = os.path.join(TESTS_DIR, 'corpus')
 NUITKA_DIR = os.path.join(ROOT_DIR, 'resources', 'nuitka')
 
 
@@ -91,6 +92,10 @@ class Fixture:
     #: Set for a binary that is deliberately *not* a Nuitka build, and from
     #: which the plugin must therefore recover nothing.
     negative: bool = False
+    #: Set for a large fixture kept for its constants blob alone.  The pickle
+    #: oracle checks it in milliseconds; a full Binary Ninja pass over it costs
+    #: minutes, so the analysis layer skips it unless asked (test.py --slow).
+    blob_only: bool = False
 
     @property
     def blob_path(self) -> str:
@@ -152,8 +157,8 @@ class Fixture:
         return load_const_stream(os.path.join(self.build_dir, entry['stem']))
 
 
-def discover_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
-    """Find every compiled fixture under ``tests/``.
+def discover_fixtures(tests_dir: str = TESTS_DIR, blob_only: bool = False) -> list[Fixture]:
+    """Find every compiled fixture under a directory.
 
     Keyed off the build directory rather than a hardcoded ABI tag, so a
     fixture rebuilt against another CPython is still picked up instead of
@@ -164,7 +169,7 @@ def discover_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
 
     for entry in sorted(os.listdir(tests_dir)):
         directory = os.path.join(tests_dir, entry)
-        if not os.path.isdir(directory) or entry in {'venv', 'golden', '__pycache__'}:
+        if not os.path.isdir(directory) or entry in {'venv', 'golden', 'corpus', 'negative', '__pycache__'}:
             continue
 
         for item in sorted(os.listdir(directory)):
@@ -186,10 +191,31 @@ def discover_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
                     directory=directory,
                     library=libraries[0],
                     build_dir=os.path.join(directory, item),
+                    blob_only=blob_only,
                 )
             )
 
     return fixtures
+
+
+def discover_corpus(tests_dir: str = TESTS_DIR) -> list[Fixture]:
+    """Find the large blob-only fixtures under ``tests/corpus/``.
+
+    These are real stdlib modules compiled with Nuitka.  Two hand-written
+    fixtures cover 13 of 39 blob tags and 3 of 17 code-object flags; the corpus
+    takes that to 25 and 9, and it is the only thing here that exercises
+    closures, generators, keyword-only and positional-only arguments, constant
+    de-duplication (``PREVIOUS``) or a blob with more than three sections.
+
+    They need no golden files: the ``.const`` pickles beside them *are* the
+    expectation, so a corpus fixture costs nothing to maintain.
+    """
+
+    directory = os.path.join(tests_dir, 'corpus')
+    if not os.path.isdir(directory):
+        return []
+
+    return discover_fixtures(directory, blob_only=True)
 
 
 def discover_negative_fixtures(tests_dir: str = TESTS_DIR) -> list[Fixture]:
@@ -258,17 +284,37 @@ def load_const_stream(path: str) -> list[Any]:
 _BLOB = import_plugin('blob')
 
 
-def enclosing_qualname(qualname: str) -> str:
+def stored_qualname(qualname: str, name: str) -> str:
     """Reduce a full qualname to what a blob code object actually stores.
 
-    Nuitka serialises a code object's *enclosing scope*, not the full dotted
-    qualname: ``SampleClass.__init__`` is stored as ``SampleClass``.  The real
-    qualname is recovered later from ``Nuitka_Function_New`` arg2, so this is
-    a property of the format, not a decoding bug.
+    ``_writeConstantValueCodeObject`` in
+    ``nuitka/tools/data_composer/DataComposer.py`` writes::
+
+        # Do not include the name part in the code object, saving
+        # the repetition.
+        code_object.getCodeObjectQualname().rsplit('.')[0]
+
+    ``rsplit(".")`` has no maxsplit, so it splits on every dot and ``[0]`` is
+    the *first* component rather than the enclosing scope the comment intends:
+    ``HelpFormatter._Section.__init__`` is stored as ``HelpFormatter``, not
+    ``HelpFormatter._Section``.  That is a quirk of Nuitka's writer, so the
+    oracle has to model it rather than correct it.
+
+    The flag is only set when the qualname differs from the name, so when they
+    agree nothing is written and the decoder falls back to the name -- which
+    must *not* be split, or a dotted module name like ``<module json.decoder>``
+    gets truncated to ``<module json``.
+
+    One-level nesting cannot tell the two readings apart, which is why this
+    only shows up on fixtures with nested classes, closures or subpackages.
+    The plugin does not depend on the stored value: it takes the real qualname
+    from ``Nuitka_Function_New`` arg2.
     """
 
-    prefix, _, _ = qualname.rpartition('.')
-    return prefix or qualname
+    if qualname == name:
+        return name
+
+    return qualname.split('.')[0]
 
 
 def _canonical_code(value: Any, *, truth: bool) -> tuple[Any, ...]:
@@ -279,7 +325,7 @@ def _canonical_code(value: Any, *, truth: bool) -> tuple[Any, ...]:
         return (
             'code',
             value.co_name,
-            enclosing_qualname(value.co_qualname),
+            stored_qualname(value.co_qualname, value.co_name),
             value.line_number,
             value.co_argcount,
             value.co_kwonlyargcount,

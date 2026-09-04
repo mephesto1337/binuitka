@@ -252,9 +252,14 @@ def main() -> int:
     parser.add_argument('--only', metavar='NAME', help='run a single fixture by name')
     parser.add_argument('--update-golden', action='store_true', help='re-record the expected results')
     parser.add_argument('--skip-blob', action='store_true', help='skip the pure-python blob checks')
+    parser.add_argument(
+        '--slow',
+        action='store_true',
+        help='also run Binary Ninja over the corpus fixtures (minutes each)',
+    )
     arguments = parser.parse_args()
 
-    fixtures = oracle.discover_fixtures() + oracle.discover_negative_fixtures()
+    fixtures = oracle.discover_fixtures() + oracle.discover_negative_fixtures() + oracle.discover_corpus()
     if arguments.only:
         fixtures = [fixture for fixture in fixtures if fixture.name == arguments.only]
 
@@ -263,8 +268,14 @@ def main() -> int:
         print(f'no fixtures found{target}; run tests/build.sh', file=sys.stderr)
         return 1
 
-    labels = [f'{fixture.name} (negative)' if fixture.negative else fixture.name for fixture in fixtures]
-    print(f'fixtures: {", ".join(labels)}')
+    def label(fixture: Fixture) -> str:
+        if fixture.negative:
+            return f'{fixture.name} (negative)'
+        if fixture.blob_only:
+            return f'{fixture.name} (blob only)'
+        return fixture.name
+
+    print(f'fixtures: {", ".join(label(fixture) for fixture in fixtures)}')
 
     ok = True
     if not arguments.skip_blob:
@@ -283,6 +294,11 @@ def main() -> int:
 
     checks = test_blob.Checks()
     for fixture in fixtures:
+        # Corpus fixtures are megabyte-scale; a full analysis pass over one
+        # costs minutes and tells us little the blob oracle has not already
+        # checked far more thoroughly.
+        if fixture.blob_only and not (arguments.slow or arguments.only):
+            continue
         run_fixture(binuitka, fixture, checks, arguments.update_golden)
 
     if not arguments.update_golden:

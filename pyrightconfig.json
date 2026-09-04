@@ -1,0 +1,9 @@
+{
+  "exclude": [
+    "**/__pycache__",
+    "resources",
+    "tests/venv",
+    "tests/corpus",
+    "tests/*/*.build"
+  ]
+}

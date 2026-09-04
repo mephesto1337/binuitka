@@ -53,6 +53,54 @@ pip install "nuitka[all]==${NUITKA_VERS}"
 
 build-negative
 
+# Corpus fixtures: stdlib modules compiled with Nuitka purely as blob input.
+# Their value is the constants blob, which the pickle oracle checks in a
+# fraction of a second; they are far too large to run Binary Ninja over in the
+# default suite, so tests/test.py only analyses them under --slow.
+#
+# The sources come from the venv's own stdlib, so they are pinned to the same
+# CPython as the rest of the fixtures and need no network access.  Nothing here
+# is committed: tests/.gitignore excludes the whole corpus directory.
+CORPUS_MODULES=(argparse dataclasses typing)
+CORPUS_PACKAGES=(json)
+
+build-corpus() {
+    local name source
+
+    for name in "${CORPUS_MODULES[@]}"; do
+        source="$(python -c "import ${name}; print(${name}.__file__)")"
+        mkdir -p "corpus/${name}"
+        cp "${source}" "corpus/${name}/${name}.py"
+
+        pushd "corpus/${name}" >/dev/null || continue
+        if need-compilation "${name}.py"; then
+            python -m nuitka --no-pyi-file --mode=module "${name}.py"
+        fi
+        popd >/dev/null || return 1
+    done
+
+    # A package build is the only way to get a blob with more than three
+    # sections and with dotted module names, which the single-module fixtures
+    # cannot exercise at all.
+    for name in "${CORPUS_PACKAGES[@]}"; do
+        source="$(python -c "import ${name}; print(${name}.__path__[0])")"
+        mkdir -p "corpus/${name}"
+        cp -r "${source}" "corpus/${name}/"
+
+        find "corpus/${name}/${name}" -name '__pycache__' -type d -prune -exec rm -rf {} +
+
+        pushd "corpus/${name}" >/dev/null || continue
+        # need-compilation cannot be reused here: it derives the output name
+        # from the source file, which for a package is __init__.py.
+        if [[ ! -e "${name}.cpython-314-x86_64-linux-gnu.so" ]]; then
+            python -m nuitka --no-pyi-file --mode=module "--include-package=${name}" "${name}"
+        fi
+        popd >/dev/null || return 1
+    done
+}
+
+build-corpus
+
 find '.' -mindepth 1 -maxdepth 1 -type d ! -path './venv' -print0 | while IFS=$'\0' read -r -d $'\0' dirname; do
     pushd "${dirname}" || continue
     find '.' -mindepth 1 -maxdepth 1 -name '*.py' -print0 | while IFS=$'\0' read -r -d $'\0' pyfile; do

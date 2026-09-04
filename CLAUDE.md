@@ -166,9 +166,11 @@ Then run the tests. There are two layers; run the fast one constantly and the sl
 declaring anything done.
 
 ```bash
-python tests/test_blob.py       # pure python, <1s, no Binary Ninja
-python tests/test.py            # everything, ~1m40s for both fixtures
+python tests/test_blob.py            # pure python, <1s, no Binary Ninja
+python tests/test_blob.py --coverage # which blob tags and code flags are exercised
+python tests/test.py                 # everything, ~1m40s
 python tests/test.py --only hello --skip-blob    # iterate on one fixture
+python tests/test.py --slow                      # also analyse the corpus (minutes each)
 python tests/test.py --update-golden             # re-record after an intended change
 ```
 
@@ -182,6 +184,17 @@ python tests/test.py --update-golden             # re-record after an intended c
     every recovered `address -> module.qualname`, and the injected type counts. It also verifies
     the blob found *in the binary* is byte-identical to the one Nuitka emitted, which separates a
     location bug from a decoding bug.
+*   **`tests/corpus/`** holds large blob-only fixtures: real stdlib modules (`argparse`,
+    `dataclasses`, `typing`) and one package (`json`), compiled by `build.sh` from the venv's own
+    stdlib, so they need no network and are pinned to the same CPython. They exist for their
+    constants blob alone -- the pickle oracle checks all ~8000 constants in about a tenth of a
+    second, and they need **no golden files** because the `.const` pickles are the expectation.
+    The two hand-written fixtures reach 13 of 39 blob tags and 3 of 17 code-object flags; the
+    corpus takes that to 25 and 9, and it is the only thing that exercises closures, generators,
+    keyword-only and positional-only arguments, `PREVIOUS` de-duplication, or a blob with more
+    than three sections. Run `python tests/test_blob.py --coverage` to see the gap.
+    Binary Ninja does *not* run over them by default: `argparse.so` alone costs about three
+    minutes. Use `python tests/test.py --slow` for that.
 *   **`tests/negative/`** holds binaries that are deliberately *not* Nuitka builds; the plugin must
     recover nothing from them. `plain_ext.c` is an ordinary CPython extension compiled with `cc`,
     carrying two `.bytecode\0` decoys: a bare literal, and one followed by a well-formed section

@@ -2,3 +2,4 @@
 *.pyi
 binuitka.log
 __pycache__/
+corpus/
