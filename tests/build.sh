@@ -6,6 +6,7 @@ set -o nounset
 NUITKA_VERS='4.2'
 
 cd "$(dirname "${0}")"
+pwd
 
 
 need-compilation() {
@@ -31,9 +32,11 @@ source 'venv/bin/activate'
 pip install "nuitka[all]==${NUITKA_VERS}"
 
 find '.' -mindepth 1 -maxdepth 1 -type d ! -path './venv' -print0 | while IFS=$'\0' read -r -d $'\0' dirname; do
-    cd "${dirname}"
+    pushd "${dirname}" || continue
     find '.' -mindepth 1 -maxdepth 1 -name '*.py' -print0 | while IFS=$'\0' read -r -d $'\0' pyfile; do
         if need-compilation "${pyfile}"; then
             python -m nuitka --no-pyi-file --mode=module "${pyfile}"
         fi
-    done done
+    done
+    popd
+done
