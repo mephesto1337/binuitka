@@ -33,6 +33,9 @@ class_.so   0x408ec0 -> class_.SampleClass.__init__
             0x409c60 -> class_.SampleClass.__str__
 ```
 
+`tests/corpus/argparse` additionally recovers 145 functions and 1053 constant slots under
+`--slow`, which is the regression test for the forced-re-analysis path.
+
 Those names are the regression baseline, and they now live in `tests/golden/*.json` rather than in
 this document -- the harness compares against the files, so update them with
 `python tests/test.py --update-golden` when a change is intended. Expect ~317 CPython types
@@ -153,6 +156,7 @@ Nuitka_Function_New(impl, name, qualname, code_object,    /* 12 args on Py3, 8 o
 | **Nuitka_FunctionObject**    | Hand-written layout did not match the header.                              | Build it from `compiled_function.h` with **natural alignment (not packed)** -- `bool m_args_simple` at `0x50` pads to `0x58`. Version-gate `m_args_pos_only_count`/`m_vectorcall` (3.8+), `m_kwdefaults`/`m_annotations`/`m_qualname` (3.0+), `m_type_params` (3.12+), `m_annotate` (3.14+). Total 240 bytes on 3.14. |
 | **HLIL Data Flow**           | Extracting `arg.value.value` crashed on `Undetermined` variables.          | Wrapped extraction in `extract_address_from_expr` with `getattr` safety checks.                                                                                                                                                                                                                                    |
 | **Blob scanning**            | `.bytecode\0` also appears as a plain string literal (`strcmp` operand).   | Validate every candidate by actually decoding it; pick the hit yielding the most sections.                                                                                                                                                                                                                         |
+| **Skipped functions**        | On a real module, recovery found *nothing*: 0 arrays, 0 renames.            | A module's `loadConstantsBlob` call lives in its module-body function, which Binary Ninja abandons with `ExceedFunctionUpdateCountSkipReason` once it is big enough -- so the call never reaches HLIL. `find_constant_arrays` now compares what it found against the module sections the blob declares and, if an array is missing, sets `analysis_skip_override = NeverSkipFunctionAnalysis` on every skipped function and retries. Do **not** raise `analysis.limits.*` globally instead: that slows every binary and, being written to `~/.binaryninja/settings.json`, persists across sessions. |
 
 ## 5. Test
 
@@ -224,19 +228,6 @@ A full-analysis load takes about 50s per fixture; `bv.create_database(...)` and 
     entry-point agnostic, so it should be an additive change rather than a rewrite.
 *   Rejection of non-Nuitka binaries is covered by `tests/negative/` only for a hand-written CPython
     extension. A Cython-built module would be the next most valuable lookalike.
-*   **Function recovery does not scale to large modules yet.** On `tests/corpus/argparse`
-    (1.1 MB, 525 code objects) the blob is located and decoded correctly -- all three sections --
-    but `hlil.find_constant_arrays` returns nothing, so `renamed = slots_named = 0`.
-
-    Measured cause: of the 3297 three-argument calls in that binary, **2686 have a third argument
-    `extract_address_from_expr` cannot resolve** and a further 541 resolve to an address that is
-    not a readable C string. Binary Ninja's data flow gives up on the module-name pointer inside
-    the enormous module-init function, even though `argparse\0` is plainly present in rodata at
-    four addresses. `_loader_candidates` therefore scores zero for `'argparse'` and
-    `find_constant_arrays` bails at its `if not scores` guard.
-
-    The fix is probably to stop depending on forward data flow for this: the blob already tells us
-    every module name, so their rodata addresses can be found directly and the *code references*
-    to them inspected, inverting the search. Recovery on the small fixtures is unaffected.
-    `python tests/test.py --slow` is what surfaces this.
+*   Large modules cost a **forced re-analysis**: see the `analysis_skipped` row in section 4.
+    `tests/corpus/argparse` recovers fully but takes about 8 minutes rather than 3.
 *   Only x86-64 Linux ELF has been exercised.

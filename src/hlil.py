@@ -20,6 +20,7 @@ from typing import Any, Final
 
 from binaryninja import (
     BinaryView,
+    FunctionAnalysisSkipOverride,
     HighLevelILAddressOf,
     HighLevelILCall,
     HighLevelILConst,
@@ -31,6 +32,7 @@ from binaryninja import (
     SectionSemantics,
     Symbol,
     SymbolType,
+    log,
 )
 
 from .blob import CodeObject, Constant
@@ -48,6 +50,8 @@ MAX_MODULE_NAME: Final = 256
 
 #: Bound on how far a variable definition chain is followed.
 MAX_DEFINITION_DEPTH: Final = 8
+
+_LOGGER: Final = 'Binuitka'
 
 
 @dataclasses.dataclass
@@ -300,7 +304,58 @@ def _loader_candidates(bv: BinaryView, names: set[str]) -> dict[int, int]:
     return scores
 
 
+def _force_skipped_functions(bv: BinaryView) -> int:
+    """Re-enable analysis of functions Binary Ninja gave up on.
+
+    A module's ``loadConstantsBlob`` call sits in its module-body function,
+    which for a real-world module is exactly the kind of enormous function
+    Binary Ninja abandons with ``ExceedFunctionUpdateCountSkipReason``.  When
+    that happens the call never reaches HLIL and the module's ``mod_consts``
+    cannot be found at all -- ``argparse`` recovers 0 of its 947 constants and
+    none of its 145 functions.
+
+    Forcing one of these costs minutes, so it is done only once the blob has
+    told us an array is genuinely missing, and never speculatively.  The
+    override is per function on this view; the global analysis limits are left
+    alone, since raising those slows down every binary.
+    """
+
+    forced = [function for function in bv.functions if function.analysis_skipped]
+
+    for function in forced:
+        function.analysis_skip_override = FunctionAnalysisSkipOverride.NeverSkipFunctionAnalysis
+
+    if forced:
+        addresses = ', '.join(f'{function.start:#x}' for function in forced[:8])
+        log.log_info(
+            f'forcing analysis of {len(forced)} skipped function(s) ({addresses}); this can take a while',
+            _LOGGER,
+        )
+        bv.update_analysis_and_wait()
+
+    return len(forced)
+
+
 def find_constant_arrays(bv: BinaryView, location: BlobLocation) -> list[ModuleConstants]:
+    """Locate every module's constants array, retrying if one is missing.
+
+    The blob says exactly how many module arrays there should be, so a short
+    result is a reliable signal that a ``loadConstantsBlob`` call was missed --
+    at which point it is worth paying for the functions Binary Ninja skipped.
+    """
+
+    arrays = _find_constant_arrays(bv, location)
+    expected = {section.name for section in location.module_sections()}
+    missing = expected - {array.name for array in arrays}
+
+    if missing and _force_skipped_functions(bv):
+        log.log_info(f'no constants array found for {sorted(missing)}; retrying after forced analysis', _LOGGER)
+        arrays = _find_constant_arrays(bv, location)
+
+    return arrays
+
+
+def _find_constant_arrays(bv: BinaryView, location: BlobLocation) -> list[ModuleConstants]:
     """Locate every constants array by way of its ``loadConstantsBlob`` call.
 
     Module names are matched first because they are distinctive; the resulting

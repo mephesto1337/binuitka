@@ -1,0 +1,625 @@
+{
+  "fixture": "argparse",
+  "blob": {
+    "address": "0x506f00",
+    "size": 41639,
+    "sections": [
+      {
+        "name": ".bytecode",
+        "payload_size": 3,
+        "constants": 0
+      },
+      {
+        "name": "",
+        "payload_size": 916,
+        "constants": 106
+      },
+      {
+        "name": "argparse",
+        "payload_size": 40688,
+        "constants": 947
+      }
+    ]
+  },
+  "arrays": [
+    {
+      "name": "argparse",
+      "address": "0x5248c0",
+      "constants": 947
+    },
+    {
+      "name": "global_constants",
+      "address": "0x5266a0",
+      "constants": 106
+    }
+  ],
+  "functions": [
+    {
+      "address": "0x4081b0",
+      "name": "argparse._identity"
+    },
+    {
+      "address": "0x408200",
+      "name": "argparse._AttributeHolder._get_args"
+    },
+    {
+      "address": "0x408250",
+      "name": "argparse._AttributeHolder._get_kwargs"
+    },
+    {
+      "address": "0x4088f0",
+      "name": "argparse.HelpFormatter._Section.__init__"
+    },
+    {
+      "address": "0x408f60",
+      "name": "argparse.HelpFormatter._indent"
+    },
+    {
+      "address": "0x40c0d0",
+      "name": "argparse._AttributeHolder.__repr__"
+    },
+    {
+      "address": "0x40de10",
+      "name": "argparse.HelpFormatter._dedent"
+    },
+    {
+      "address": "0x40ff70",
+      "name": "argparse.HelpFormatter._Section.format_help"
+    },
+    {
+      "address": "0x413c40",
+      "name": "argparse._copy_items"
+    },
+    {
+      "address": "0x4143b0",
+      "name": "argparse.HelpFormatter._set_color"
+    },
+    {
+      "address": "0x4151e0",
+      "name": "argparse.HelpFormatter.__init__"
+    },
+    {
+      "address": "0x4162e0",
+      "name": "argparse.HelpFormatter._add_item"
+    },
+    {
+      "address": "0x4169d0",
+      "name": "argparse.HelpFormatter.end_section"
+    },
+    {
+      "address": "0x416f70",
+      "name": "argparse.HelpFormatter.start_section"
+    },
+    {
+      "address": "0x417830",
+      "name": "argparse.HelpFormatter.add_text"
+    },
+    {
+      "address": "0x417f50",
+      "name": "argparse.HelpFormatter.add_usage"
+    },
+    {
+      "address": "0x4187f0",
+      "name": "argparse.HelpFormatter.add_arguments"
+    },
+    {
+      "address": "0x4191a0",
+      "name": "argparse.HelpFormatter.add_argument.<locals>.<lambda>"
+    },
+    {
+      "address": "0x419820",
+      "name": "argparse.HelpFormatter.add_argument"
+    },
+    {
+      "address": "0x41aa50",
+      "name": "argparse.HelpFormatter.format_help"
+    },
+    {
+      "address": "0x41b2b0",
+      "name": "argparse.HelpFormatter._join_parts"
+    },
+    {
+      "address": "0x41bd40",
+      "name": "argparse.HelpFormatter._format_usage"
+    },
+    {
+      "address": "0x41f910",
+      "name": "argparse.HelpFormatter._is_long_option"
+    },
+    {
+      "address": "0x41ff00",
+      "name": "argparse.HelpFormatter._format_usage.<locals>.get_lines"
+    },
+    {
+      "address": "0x4223a0",
+      "name": "argparse.HelpFormatter._get_actions_usage_parts"
+    },
+    {
+      "address": "0x428270",
+      "name": "argparse.HelpFormatter._format_text"
+    },
+    {
+      "address": "0x428cf0",
+      "name": "argparse.HelpFormatter._format_action"
+    },
+    {
+      "address": "0x42b580",
+      "name": "argparse.HelpFormatter._get_help_string"
+    },
+    {
+      "address": "0x42bad0",
+      "name": "argparse.HelpFormatter._get_default_metavar_for_positional"
+    },
+    {
+      "address": "0x42c020",
+      "name": "argparse.HelpFormatter._format_action_invocation"
+    },
+    {
+      "address": "0x42d3e0",
+      "name": "argparse.HelpFormatter._metavar_formatter"
+    },
+    {
+      "address": "0x42dd20",
+      "name": "argparse.HelpFormatter._metavar_formatter.<locals>.format"
+    },
+    {
+      "address": "0x42e5f0",
+      "name": "argparse.HelpFormatter._format_args"
+    },
+    {
+      "address": "0x4300c0",
+      "name": "argparse.HelpFormatter._expand_help"
+    },
+    {
+      "address": "0x4311c0",
+      "name": "argparse.HelpFormatter._get_default_metavar_for_optional"
+    },
+    {
+      "address": "0x4317c0",
+      "name": "argparse.HelpFormatter._iter_indented_subactions"
+    },
+    {
+      "address": "0x432c70",
+      "name": "argparse.RawDescriptionHelpFormatter._fill_text"
+    },
+    {
+      "address": "0x433540",
+      "name": "argparse.HelpFormatter._format_action_invocation.<locals>.color_option_strings"
+    },
+    {
+      "address": "0x434760",
+      "name": "argparse.HelpFormatter._split_lines"
+    },
+    {
+      "address": "0x434f90",
+      "name": "argparse.HelpFormatter._fill_text"
+    },
+    {
+      "address": "0x4360d0",
+      "name": "argparse.RawTextHelpFormatter._split_lines"
+    },
+    {
+      "address": "0x4366d0",
+      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_optional"
+    },
+    {
+      "address": "0x436c60",
+      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_positional"
+    },
+    {
+      "address": "0x4371f0",
+      "name": "argparse.ArgumentDefaultsHelpFormatter._get_help_string"
+    },
+    {
+      "address": "0x4383a0",
+      "name": "argparse.BooleanOptionalAction.format_usage"
+    },
+    {
+      "address": "0x4388c0",
+      "name": "argparse._get_action_name"
+    },
+    {
+      "address": "0x4399b0",
+      "name": "argparse.Action.__init__"
+    },
+    {
+      "address": "0x43a2d0",
+      "name": "argparse.Action.__call__"
+    },
+    {
+      "address": "0x43a7b0",
+      "name": "argparse.ArgumentError.__init__"
+    },
+    {
+      "address": "0x43adc0",
+      "name": "argparse.ArgumentError.__str__"
+    },
+    {
+      "address": "0x43b560",
+      "name": "argparse.Action._get_kwargs"
+    },
+    {
+      "address": "0x43c190",
+      "name": "argparse.Action.format_usage"
+    },
+    {
+      "address": "0x43c6c0",
+      "name": "argparse.BooleanOptionalAction.__init__"
+    },
+    {
+      "address": "0x43d970",
+      "name": "argparse.BooleanOptionalAction.__call__"
+    },
+    {
+      "address": "0x43e220",
+      "name": "argparse._StoreAction.__call__"
+    },
+    {
+      "address": "0x43e920",
+      "name": "argparse._StoreAction.__init__"
+    },
+    {
+      "address": "0x43f530",
+      "name": "argparse._StoreConstAction.__init__"
+    },
+    {
+      "address": "0x43fee0",
+      "name": "argparse._StoreConstAction.__call__"
+    },
+    {
+      "address": "0x4406d0",
+      "name": "argparse._StoreTrueAction.__init__"
+    },
+    {
+      "address": "0x440fb0",
+      "name": "argparse._StoreFalseAction.__init__"
+    },
+    {
+      "address": "0x441890",
+      "name": "argparse._AppendAction.__init__"
+    },
+    {
+      "address": "0x4424a0",
+      "name": "argparse._AppendAction.__call__"
+    },
+    {
+      "address": "0x442d90",
+      "name": "argparse._AppendConstAction.__call__"
+    },
+    {
+      "address": "0x4436d0",
+      "name": "argparse._AppendConstAction.__init__"
+    },
+    {
+      "address": "0x444090",
+      "name": "argparse._CountAction.__init__"
+    },
+    {
+      "address": "0x444980",
+      "name": "argparse._CountAction.__call__"
+    },
+    {
+      "address": "0x445260",
+      "name": "argparse._HelpAction.__init__"
+    },
+    {
+      "address": "0x445ac0",
+      "name": "argparse._HelpAction.__call__"
+    },
+    {
+      "address": "0x446180",
+      "name": "argparse._VersionAction.__init__"
+    },
+    {
+      "address": "0x446af0",
+      "name": "argparse._VersionAction.__call__"
+    },
+    {
+      "address": "0x4475d0",
+      "name": "argparse._SubParsersAction._ChoicesPseudoAction.__init__"
+    },
+    {
+      "address": "0x4480b0",
+      "name": "argparse._SubParsersAction.__init__"
+    },
+    {
+      "address": "0x448b20",
+      "name": "argparse._SubParsersAction._get_subactions"
+    },
+    {
+      "address": "0x449010",
+      "name": "argparse._ExtendAction.__call__"
+    },
+    {
+      "address": "0x44a110",
+      "name": "argparse.Namespace.__init__"
+    },
+    {
+      "address": "0x44b550",
+      "name": "argparse.FileType.__repr__"
+    },
+    {
+      "address": "0x44cda0",
+      "name": "argparse._SubParsersAction.add_parser"
+    },
+    {
+      "address": "0x44e990",
+      "name": "argparse._SubParsersAction.__call__"
+    },
+    {
+      "address": "0x4508b0",
+      "name": "argparse.FileType.__call__"
+    },
+    {
+      "address": "0x451fd0",
+      "name": "argparse.FileType.__init__"
+    },
+    {
+      "address": "0x452ea0",
+      "name": "argparse.Namespace.__eq__"
+    },
+    {
+      "address": "0x4535c0",
+      "name": "argparse.Namespace.__contains__"
+    },
+    {
+      "address": "0x453be0",
+      "name": "argparse._ActionsContainer.__init__"
+    },
+    {
+      "address": "0x4554e0",
+      "name": "argparse._ActionsContainer.register"
+    },
+    {
+      "address": "0x455c10",
+      "name": "argparse._ActionsContainer._registry_get"
+    },
+    {
+      "address": "0x4562f0",
+      "name": "argparse._ActionsContainer.set_defaults"
+    },
+    {
+      "address": "0x456d50",
+      "name": "argparse._ActionsContainer.get_default"
+    },
+    {
+      "address": "0x458690",
+      "name": "argparse._ActionsContainer.add_argument"
+    },
+    {
+      "address": "0x45aa40",
+      "name": "argparse._ActionsContainer.add_argument_group"
+    },
+    {
+      "address": "0x45bf70",
+      "name": "argparse._ActionsContainer.add_mutually_exclusive_group"
+    },
+    {
+      "address": "0x45d120",
+      "name": "argparse._ActionsContainer._remove_action"
+    },
+    {
+      "address": "0x45d700",
+      "name": "argparse._ActionsContainer._add_action"
+    },
+    {
+      "address": "0x45e840",
+      "name": "argparse._ActionsContainer._add_container_actions"
+    },
+    {
+      "address": "0x460820",
+      "name": "argparse._ActionsContainer._get_positional_kwargs"
+    },
+    {
+      "address": "0x4611a0",
+      "name": "argparse._ActionsContainer._get_optional_kwargs"
+    },
+    {
+      "address": "0x462a80",
+      "name": "argparse._ActionsContainer._pop_action_class"
+    },
+    {
+      "address": "0x463180",
+      "name": "argparse._ActionsContainer._check_conflict"
+    },
+    {
+      "address": "0x463fb0",
+      "name": "argparse._ActionsContainer._handle_conflict_error"
+    },
+    {
+      "address": "0x464e70",
+      "name": "argparse._ActionsContainer._get_handler"
+    },
+    {
+      "address": "0x4658a0",
+      "name": "argparse._ActionsContainer._handle_conflict_resolve"
+    },
+    {
+      "address": "0x466b40",
+      "name": "argparse._ActionsContainer._check_help"
+    },
+    {
+      "address": "0x467510",
+      "name": "argparse._ArgumentGroup.add_argument_group"
+    },
+    {
+      "address": "0x467960",
+      "name": "argparse._MutuallyExclusiveGroup._add_action"
+    },
+    {
+      "address": "0x468130",
+      "name": "argparse._MutuallyExclusiveGroup._remove_action"
+    },
+    {
+      "address": "0x468780",
+      "name": "argparse._MutuallyExclusiveGroup.add_mutually_exclusive_group"
+    },
+    {
+      "address": "0x468bb0",
+      "name": "argparse._ArgumentGroup._add_action"
+    },
+    {
+      "address": "0x469290",
+      "name": "argparse._ArgumentGroup._remove_action"
+    },
+    {
+      "address": "0x469960",
+      "name": "argparse._MutuallyExclusiveGroup.__init__"
+    },
+    {
+      "address": "0x469fa0",
+      "name": "argparse._prog_name"
+    },
+    {
+      "address": "0x46afc0",
+      "name": "argparse.ArgumentParser.__init__"
+    },
+    {
+      "address": "0x46e580",
+      "name": "argparse._ArgumentGroup.__init__"
+    },
+    {
+      "address": "0x46f780",
+      "name": "argparse.ArgumentParser._get_kwargs"
+    },
+    {
+      "address": "0x470330",
+      "name": "argparse.ArgumentParser.add_subparsers"
+    },
+    {
+      "address": "0x471840",
+      "name": "argparse.ArgumentParser._add_action"
+    },
+    {
+      "address": "0x471fa0",
+      "name": "argparse.ArgumentParser._get_optional_actions"
+    },
+    {
+      "address": "0x472ae0",
+      "name": "argparse.ArgumentParser._get_positional_actions"
+    },
+    {
+      "address": "0x4735a0",
+      "name": "argparse.ArgumentParser.parse_args"
+    },
+    {
+      "address": "0x4742f0",
+      "name": "argparse.ArgumentParser.parse_known_args"
+    },
+    {
+      "address": "0x474910",
+      "name": "argparse.ArgumentParser._parse_known_args2"
+    },
+    {
+      "address": "0x4768c0",
+      "name": "argparse.ArgumentParser._parse_known_args"
+    },
+    {
+      "address": "0x47fd50",
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.take_action"
+    },
+    {
+      "address": "0x481180",
+      "name": "argparse.ArgumentParser.convert_arg_line_to_args"
+    },
+    {
+      "address": "0x481240",
+      "name": "argparse.ArgumentParser._match_argument"
+    },
+    {
+      "address": "0x482090",
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_optional"
+    },
+    {
+      "address": "0x487670",
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_positionals"
+    },
+    {
+      "address": "0x48a600",
+      "name": "argparse.ArgumentParser._read_args_from_files"
+    },
+    {
+      "address": "0x48d0c0",
+      "name": "argparse.ArgumentParser._match_arguments_partial"
+    },
+    {
+      "address": "0x48ef60",
+      "name": "argparse.ArgumentParser._parse_optional"
+    },
+    {
+      "address": "0x490660",
+      "name": "argparse.ArgumentParser._get_option_tuples"
+    },
+    {
+      "address": "0x493100",
+      "name": "argparse.ArgumentParser._get_nargs_pattern"
+    },
+    {
+      "address": "0x493d90",
+      "name": "argparse.ArgumentParser.parse_intermixed_args"
+    },
+    {
+      "address": "0x494ae0",
+      "name": "argparse.ArgumentParser.parse_known_intermixed_args"
+    },
+    {
+      "address": "0x4959b0",
+      "name": "argparse.ArgumentParser._get_values"
+    },
+    {
+      "address": "0x4981d0",
+      "name": "argparse.ArgumentParser._get_value"
+    },
+    {
+      "address": "0x499440",
+      "name": "argparse.ArgumentParser._check_value"
+    },
+    {
+      "address": "0x49ba30",
+      "name": "argparse.ArgumentParser.format_usage"
+    },
+    {
+      "address": "0x49c2d0",
+      "name": "argparse.ArgumentParser.format_help"
+    },
+    {
+      "address": "0x49d460",
+      "name": "argparse.ArgumentParser._get_formatter"
+    },
+    {
+      "address": "0x49dbe0",
+      "name": "argparse.ArgumentParser._get_validation_formatter"
+    },
+    {
+      "address": "0x49e1e0",
+      "name": "argparse.ArgumentParser.print_usage"
+    },
+    {
+      "address": "0x49e920",
+      "name": "argparse.ArgumentParser.print_help"
+    },
+    {
+      "address": "0x49f060",
+      "name": "argparse.ArgumentParser.error"
+    },
+    {
+      "address": "0x49f950",
+      "name": "argparse.ArgumentParser._warning"
+    },
+    {
+      "address": "0x4a0250",
+      "name": "argparse.ArgumentParser._print_message"
+    },
+    {
+      "address": "0x4a0c20",
+      "name": "argparse.ArgumentParser.exit"
+    }
+  ],
+  "renamed": 145,
+  "slots_named": 1053,
+  "types": {
+    "types": 317,
+    "functions": 134,
+    "variables": 132
+  }
+}
