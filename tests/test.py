@@ -211,7 +211,10 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
 
     print(f'  loading {os.path.relpath(fixture.library, oracle.ROOT_DIR)}')
     with binaryninja.load(fixture.library, update_analysis=True) as view:
-        task = binuitka.start_analysis(view)
+        # Opt in explicitly rather than by writing the binuitka.decodeAnnotations
+        # setting: Binary Ninja persists setting writes to the user's
+        # ~/.binaryninja/settings.json, which a test run must not touch.
+        task = binuitka.start_analysis(view, allow_unmarshal=True)
         task.join()
 
         if not checks.ok(task.error is None, f'{fixture.name}: analysis raised\n{task.error}'):
@@ -249,6 +252,22 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
 
     if not failures:
         checks.passed += 1
+
+
+def check_unmarshal_default_off(binuitka: Any, checks: test_blob.Checks) -> None:
+    """Reading annotations must stay opt-in.
+
+    It unmarshals a code object out of the binary under analysis, and marshal
+    is not hardened against malformed input, so the default has to be off.
+    """
+
+    import binaryninja
+
+    checks.equal(
+        binaryninja.Settings().get_bool(binuitka.SETTING_DECODE_ANNOTATIONS),
+        False,
+        'binuitka.decodeAnnotations must default to off',
+    )
 
 
 def scan_log(path: str, checks: test_blob.Checks) -> None:
@@ -315,6 +334,8 @@ def main() -> int:
     binaryninja.log.log_to_stdout(binaryninja.LogLevel.ErrorLog)
 
     checks = test_blob.Checks()
+    check_unmarshal_default_off(binuitka, checks)
+
     for fixture in fixtures:
         # Corpus fixtures are megabyte-scale; a full analysis pass over one
         # costs minutes and tells us little the blob oracle has not already

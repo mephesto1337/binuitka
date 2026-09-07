@@ -482,7 +482,7 @@ def _slot_value(slots: list[Any], position: int) -> Constant | None:
     return None
 
 
-def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleConstants]) -> int:
+def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleConstants], allow_unmarshal: bool) -> int:
     """Pair each decoded ``__annotate__`` map with the function it belongs to.
 
     Nothing in the marshalled code says which function it annotates -- its own
@@ -492,7 +492,13 @@ def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleCo
     every candidate, so this resolves by elimination and accepts a pairing only
     while exactly one candidate remains.  Whatever stays ambiguous is left
     unannotated rather than guessed at.
+
+    Does nothing unless *allow_unmarshal* is set, since reading the maps means
+    unmarshalling data from the binary under analysis.
     """
+
+    if not allow_unmarshal:
+        return 0
 
     maps: list[dict[str, str]] = []
     for array in arrays:
@@ -587,7 +593,9 @@ def _recover_one(
     )
 
 
-def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[RecoveredFunction]:
+def find_functions(
+    bv: BinaryView, arrays: list[ModuleConstants], allow_unmarshal: bool = False
+) -> list[RecoveredFunction]:
     """Match ``Nuitka_Function_New`` call sites to implementation addresses.
 
     The signature is ``(c_code, name, qualname, code_object, ...)`` on Python 3,
@@ -609,11 +617,22 @@ def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[Recove
             recovered[entry.address] = entry
 
     entries = list(recovered.values())
-    attach_annotations(entries, arrays)
+    attach_annotations(entries, arrays, allow_unmarshal)
     return entries
 
 
-def annotate_constants(bv: BinaryView, module: ModuleConstants) -> int:
+def _describe(constant: Constant, allow_unmarshal: bool) -> str:
+    """Render a constant for a slot comment, unpacking annotations if allowed."""
+
+    if allow_unmarshal and constant.tag is BlobTag.BLOB_DATA and isinstance(constant.value, (bytes, bytearray)):
+        decoded = decode_annotations(bytes(constant.value))
+        if decoded is not None:
+            return f'__annotate__ {decoded}'
+
+    return constant.describe(80)
+
+
+def annotate_constants(bv: BinaryView, module: ModuleConstants, allow_unmarshal: bool = False) -> int:
     """Name and comment each slot of a constants array in the data view."""
 
     named = 0
@@ -627,7 +646,7 @@ def annotate_constants(bv: BinaryView, module: ModuleConstants) -> int:
         except (ValueError, TypeError):
             continue
 
-        bv.set_comment_at(address, f'{module.display_name}[{index}] = {constant.describe(80)}')
+        bv.set_comment_at(address, f'{module.display_name}[{index}] = {_describe(constant, allow_unmarshal)}')
         named += 1
 
     return named
@@ -686,16 +705,21 @@ def apply_names(bv: BinaryView, recovered: list[RecoveredFunction]) -> int:
     return renamed
 
 
-def analyze(bv: BinaryView, location: BlobLocation) -> HlilResult:
-    """Run the full behavioural pass against an already-located blob."""
+def analyze(bv: BinaryView, location: BlobLocation, allow_unmarshal: bool = False) -> HlilResult:
+    """Run the full behavioural pass against an already-located blob.
+
+    *allow_unmarshal* opts in to reading PEP 649 annotations, which means
+    unmarshalling code objects out of the binary; see
+    :func:`blob.decode_annotations` for why that is off by default.
+    """
 
     result = HlilResult()
     result.arrays = find_constant_arrays(bv, location)
 
     for array in result.arrays:
-        result.slots_named += annotate_constants(bv, array)
+        result.slots_named += annotate_constants(bv, array, allow_unmarshal)
 
-    result.functions = find_functions(bv, result.arrays)
+    result.functions = find_functions(bv, result.arrays, allow_unmarshal)
     result.renamed = apply_names(bv, result.functions)
 
     if result.renamed:

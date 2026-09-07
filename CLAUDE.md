@@ -113,7 +113,14 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
         be executed. All 51 in the fixtures and corpus decode.
         **`marshal` is not hardened against malformed input and this data comes from the binary
         under analysis**, so a crafted `BLOB_DATA` could crash the interpreter in a way the
-        surrounding `except` cannot catch. The bytecode itself is never run.
+        surrounding `except` cannot catch. The bytecode itself is never run. Because of that this
+        is **off by default**, behind the `binuitka.decodeAnnotations` setting; `blob.py` holds no
+        policy of its own, the opt-in is threaded down from `analyze()` as a parameter.
+        Programmatic callers pass `start_analysis(bv, allow_unmarshal=True)` instead of writing
+        the setting, because Binary Ninja persists setting writes to
+        `~/.binaryninja/settings.json` -- `tests/test.py` does exactly this, and asserts the
+        default is off. Docstrings are unaffected: they are a plain `mod_consts` slot and need no
+        unmarshalling.
     *   Nothing in the marshalled code says which function it annotates -- its own qualname is
         just `__annotate__`. `attach_annotations` pairs by parameter name (a map's keys, `return`
         aside, must be parameters of the function) and resolves the rest by elimination, accepting

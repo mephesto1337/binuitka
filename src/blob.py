@@ -154,10 +154,7 @@ class Constant:
     def describe(self, limit: int = 48) -> str:
         """Return a short, printable rendition of the decoded value."""
 
-        if self.tag is BlobTag.BLOB_DATA and isinstance(self.value, (bytes, bytearray)):
-            decoded = decode_annotations(bytes(self.value))
-            text = f'__annotate__ {decoded}' if decoded is not None else repr(self.value)
-        elif isinstance(self.value, CodeObject):
+        if isinstance(self.value, CodeObject):
             text = str(self.value)
         elif isinstance(self.value, (str, bytes, bytearray)):
             text = repr(self.value)
@@ -715,6 +712,10 @@ def decode_annotations(data: bytes) -> dict[str, str] | None:
     not hardened against malformed input, so a crafted binary could crash the
     interpreter here; the ``except`` below cannot catch that.  The bytecode
     itself is never executed.
+
+    Nothing calls this unless the caller has opted in -- see the
+    ``binuitka.decodeAnnotations`` setting -- so the decision to accept that
+    risk is made once, in the Binary Ninja layer, and never here.
     """
 
     try:
