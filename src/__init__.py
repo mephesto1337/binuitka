@@ -8,12 +8,13 @@ stripped C implementations back to their Python names.
 from __future__ import annotations
 
 import json
+import os
 import traceback
 from typing import Final
 
-from binaryninja import BackgroundTaskThread, BinaryView, PluginCommand, Settings, log
+from binaryninja import BackgroundTaskThread, BinaryView, PluginCommand, Settings, interaction, log
 
-from . import extractor, hlil, spec, types_mapper
+from . import extractor, hlil, spec, stubs, types_mapper
 
 __all__ = ['NuitkaAnalysis', 'start_analysis']
 
@@ -65,18 +66,22 @@ def _annotations_enabled(bv: BinaryView) -> bool:
         return False
 
 
-class NuitkaAnalysis(BackgroundTaskThread):
+class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance-attributes
     """Runs the three recovery passes, reporting progress as it goes."""
 
-    def __init__(self, bv: BinaryView, allow_unmarshal: bool | None = None) -> None:
+    def __init__(self, bv: BinaryView, allow_unmarshal: bool | None = None, stub_directory: str | None = None) -> None:
         super().__init__('Binuitka: analysing Nuitka binary', can_cancel=True)
         self.bv = bv
         #: Resolved from the ``binuitka.decodeAnnotations`` setting unless the
         #: caller passed an explicit choice.
         self.allow_unmarshal = _annotations_enabled(bv) if allow_unmarshal is None else allow_unmarshal
+        #: When set, each recovered module's stub is written here as ``<name>.pyi``.
+        self.stub_directory = stub_directory
         self.location: extractor.BlobLocation | None = None
         self.types: types_mapper.TypeImportResult | None = None
         self.result: hlil.HlilResult | None = None
+        #: Reconstructed ``.pyi`` text, keyed by module name.
+        self.stubs: dict[str, str] = {}
         #: Traceback of whatever killed the run, so callers can tell a failed
         #: analysis from one that simply found nothing.  ``run()`` deliberately
         #: swallows the exception, which otherwise makes failure invisible.
@@ -128,7 +133,42 @@ class NuitkaAnalysis(BackgroundTaskThread):
         self.result = hlil.analyze(self.bv, self.location, self.allow_unmarshal)
         self._report_recovery(self.result)
 
+        self.progress = 'Binuitka: building stubs'
+        self._build_stubs()
+
         self.progress = 'Binuitka: done'
+
+    def _build_stubs(self) -> None:
+        """Reconstruct a ``.pyi`` per module, enriched with what HLIL recovered."""
+
+        if self.location is None:
+            return
+
+        recovered = self.result.functions if self.result is not None else []
+
+        for section in self.location.module_sections():
+            entries = stubs.entries_from_section(section)
+            stubs.apply_recovered(entries, recovered)
+            text = stubs.render(section.name, entries)
+            self.stubs[section.name] = text
+            log.log_info(f'stub for {section.name}: {len(text.splitlines())} lines', _LOGGER)
+
+        if self.stub_directory is not None:
+            self._write_stubs()
+
+    def _write_stubs(self) -> None:
+        """Write the stubs out, reporting each path so nothing lands silently."""
+
+        for module, text in self.stubs.items():
+            path = os.path.join(self.stub_directory or '', f'{module}.pyi')
+            try:
+                with open(path, 'w', encoding='utf-8') as handle:
+                    handle.write(text)
+            except OSError as error:
+                log.log_error(f'cannot write {path}: {error}', _LOGGER)
+                continue
+
+            log.log_info(f'wrote {path}', _LOGGER)
 
     def _report_types(self, types: types_mapper.TypeImportResult) -> None:
         if types.error is not None:
@@ -161,14 +201,16 @@ class NuitkaAnalysis(BackgroundTaskThread):
         )
 
 
-def start_analysis(bv: BinaryView, *, allow_unmarshal: bool | None = None) -> NuitkaAnalysis:
+def start_analysis(
+    bv: BinaryView, *, allow_unmarshal: bool | None = None, stub_directory: str | None = None
+) -> NuitkaAnalysis:
     """Plugin entry point: start the analysis and return its running task.
 
     *allow_unmarshal* overrides the ``binuitka.decodeAnnotations`` setting, so a
     programmatic caller can opt in without writing to the user's settings.
     """
 
-    task = NuitkaAnalysis(bv, allow_unmarshal=allow_unmarshal)
+    task = NuitkaAnalysis(bv, allow_unmarshal=allow_unmarshal, stub_directory=stub_directory)
     task.start()
     return task
 
@@ -181,8 +223,25 @@ def _run_command(bv: BinaryView) -> None:
 
 _register_settings()
 
+
+def _export_stubs_command(bv: BinaryView) -> None:
+    """Ask where the stubs should go, then analyse and write them there."""
+
+    directory = interaction.get_directory_name_input('Directory for Binuitka stubs')
+    if not directory:
+        return
+
+    start_analysis(bv, stub_directory=str(directory))
+
+
 PluginCommand.register(
     'Binuitka\\Analyse Nuitka binary',
     'Recover Nuitka constants, types and function names',
     _run_command,
+)
+
+PluginCommand.register(
+    'Binuitka\\Export Python stubs',
+    'Reconstruct a .pyi stub for each compiled module',
+    _export_stubs_command,
 )

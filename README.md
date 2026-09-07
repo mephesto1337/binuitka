@@ -18,6 +18,8 @@ Clone into your Binary Ninja plugins directory as `binuitka`:
 - **HLIL Behavioral Analysis**: Recursively walks the IL AST. Finds calls indicative of `Nuitka_Function_New`. Extracts addresses to map `mod_consts` and `global_constants` arrays to parsed Python strings, linking dynamically assigned names to static C implementations.
 - **Prototypes and signatures**: Every recovered implementation is given the C prototype Nuitka generates for it, and a comment carrying the Python declaration it was compiled from — including its docstring and annotations, e.g. `def SampleClass.__init__(self, parameter: str) -> None`. Annotations survive because Nuitka stores PEP 649 `__annotate__` as marshalled bytecode rather than compiling it; they are read statically, never executed. Reading them still means unmarshalling data from the binary under analysis, and Python's `marshal` is not hardened against malformed input, so this is **off by default** — enable the `binuitka.decodeAnnotations` setting to turn it on. Docstrings and signatures work either way. Default values are not recoverable.
 
+- **Python stub reconstruction**: Rebuilds a `.pyi` for each compiled module — classes, methods, signatures, annotations and docstrings, in source order — from the constants blob. Function bodies were compiled to machine code and are gone, and default values are not stored in a code object, but everything around them comes back. Use the **Binuitka\\Export Python stubs** command.
+
 ## Running the test suite
 
 There are two layers of tests; run the fast one constantly and the slow one before declaring anything done:

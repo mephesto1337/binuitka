@@ -107,6 +107,8 @@ def snapshot(fixture: Fixture, task: Any) -> dict[str, Any]:
         result['renamed'] = recovery.renamed
         result['slots_named'] = recovery.slots_named
 
+    result['stubs'] = task.stubs
+
     types = task.types
     if types is not None and types.error is None:
         result['types'] = {

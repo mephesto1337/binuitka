@@ -66,6 +66,9 @@
   ],
   "renamed": 3,
   "slots_named": 128,
+  "stubs": {
+    "class_": "# Stub for class_, reconstructed by Binuitka from its Nuitka constants blob.\n#\n# Parameter names, kinds and order are exact.  Default values are not stored in a\n# code object and cannot be recovered; bodies were compiled to machine code.\n\nclass SampleClass:\n    def __init__(self, parameter: str) -> None:\n        ...\n    def print_parameter(self):\n        \"\"\"print_parameter docstring\"\"\"\n        ...\n    def __str__(self) -> str:\n        ...\n"
+  },
   "types": {
     "types": 317,
     "functions": 118,

@@ -11,6 +11,7 @@ before the multi-minute Binary Ninja passes start.
 from __future__ import annotations
 
 import argparse
+import collections
 import sys
 from typing import Any
 
@@ -19,6 +20,7 @@ from oracle import Fixture, OracleUnavailable, canonical
 
 blob = oracle.import_plugin('blob')
 spec = oracle.import_plugin('spec')
+stubs = oracle.import_plugin('stubs')
 
 #: Tags the decoder knowingly parses without reconstructing a value: the
 #: children are consumed so the stream stays in sync, but ``_MISSING`` is
@@ -226,6 +228,36 @@ def report_coverage(fixtures: list[Fixture]) -> None:
     print(f'  missing:   {", ".join(sorted(all_flags - flags)) or "none"}')
 
 
+def check_stubs(checks: Checks, fixture: Fixture, sections: list[Any]) -> None:
+    """Every module's reconstructed stub must be valid, unambiguous Python.
+
+    Compiling it is the real test: a mis-nested class emits ``class A.B:``,
+    which is a syntax error, and a qualname handed to two code objects shows up
+    as the same method declared twice.
+    """
+
+    for section in sections:
+        if section.name in ('', '.bytecode'):
+            continue
+
+        entries = stubs.entries_from_section(section)
+        text = stubs.render(section.name, entries)
+        label = f'{fixture.name}[{section.name}]'
+
+        try:
+            compile(text, f'{section.name}.pyi', 'exec')
+            checks.passed += 1
+        except SyntaxError as error:
+            checks.failures.append(f'{label}: stub is not valid python at line {error.lineno}: {error.msg}')
+
+        counts = collections.Counter(entry.qualname for entry in entries if entry.emittable)
+        checks.equal(
+            sorted(name for name, count in counts.items() if count > 1),
+            [],
+            f'{label}: a qualname was assigned to more than one code object',
+        )
+
+
 def run(fixtures: list[Fixture] | None = None) -> Checks:
     """Run every pure-python check and return the accumulated result."""
 
@@ -246,6 +278,7 @@ def run(fixtures: list[Fixture] | None = None) -> Checks:
     for fixture in usable:
         sections = check_manifest(checks, fixture)
         check_constants(checks, fixture, sections)
+        check_stubs(checks, fixture, sections)
 
     tags, flags = coverage(usable)
     checks.note(f'{len(tags)}/{len(spec.BlobTag)} blob tags and {len(flags)}/{len(spec.CodeFlag)} code flags exercised')

@@ -135,6 +135,29 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
         component of its stored qualname. That is not a unique key, so a match counts only when
         exactly one candidate fits: 139 of 145 pair, and the 6 genuine ambiguities are left
         without a signature rather than guessed.
+*   **Stub reconstruction (`stubs.py`):**
+    *   Rebuilds a `.pyi` per module and needs no Binary Ninja, so it runs in the fast test layer
+        and can work from a `blobs/__constant.bin` alone. `NuitkaAnalysis` still enriches it with
+        the docstrings and annotations only the HLIL pass can supply, and the
+        **Binuitka\Export Python stubs** command writes the result to a chosen directory.
+    *   Full dotted qualnames come out of the blob's *string* constants, not the code object:
+        Nuitka hands `Nuitka_Function_New` the qualified name as an ordinary constant, so
+        `HelpFormatter._Section.__init__` is in there verbatim even though the code object records
+        only `HelpFormatter`.
+    *   That name is not a unique key -- a class and a class nested inside it can both have an
+        `__init__` -- so `_resolve_qualnames` settles ties with two constraints together: a method
+        is defined *below* its own class, so the nearest class body above it wins; and a qualname
+        belongs to exactly one function, so a name once taken is out of the running. Neither
+        suffices alone, because nothing in the blob records where a class body *ends*.
+    *   Class bodies are told from functions by `CO_OPTIMIZED`, which CPython sets on function
+        scopes and not on class ones. Emitting them as `def` was the original bug; they also
+        supply each class's real line number.
+    *   Anything named in angle brackets (`<genexpr>`, `<lambda>`, `<module ...>`) and anything
+        whose qualname contains `<locals>` is skipped -- neither is reachable from outside.
+    *   Measured against the real modules: **443 of 457 names recovered (96.9%)** across argparse,
+        dataclasses, json and typing, and every one of the 14 misses is a **class with no methods**
+        (`ArgumentTypeError`, `Generic`, ...). Those leave nothing in the blob at all. Every stub
+        compiles as valid Python, which is what the fast layer asserts.
 *   **HLIL Behavioral Analysis (`hlil.py`):**
     *   Recursively walks the IL AST (`walk_il`) because `HLIL_CALL` operations are often deeply
         nested inside assignments.

@@ -56,6 +56,9 @@
   ],
   "renamed": 2,
   "slots_named": 120,
+  "stubs": {
+    "hello": "# Stub for hello, reconstructed by Binuitka from its Nuitka constants blob.\n#\n# Parameter names, kinds and order are exact.  Default values are not stored in a\n# code object and cannot be recovered; bodies were compiled to machine code.\n\ndef say_hello(name: str):\n    ...\n\ndef test_function():\n    ...\n"
+  },
   "types": {
     "types": 317,
     "functions": 119,
