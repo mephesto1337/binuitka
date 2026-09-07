@@ -36,7 +36,7 @@ from binaryninja import (
 )
 
 from . import types_mapper
-from .blob import CodeObject, Constant
+from .blob import BlobTag, CodeObject, Constant, decode_annotations
 from .extractor import BlobLocation, member_name
 
 #: ``loadConstantsBlob(tstate, output, name)``.
@@ -45,6 +45,12 @@ LOADER_PARAM_COUNT: Final = 3
 #: ``Nuitka_Function_New()`` takes 8 arguments on Python 2 and 12 on Python 3;
 #: anything with fewer than this cannot be it.
 MIN_FUNCTION_NEW_PARAMS: Final = 5
+
+#: Argument positions in ``Nuitka_Function_New`` on Python 3, from
+#: ``compiled_function.h``: (c_code, name, qualname, code_object, defaults,
+#: kw_defaults, annotations, module, doc, closure, closure_given, type_params).
+FUNCTION_NEW_ANNOTATIONS: Final = 6
+FUNCTION_NEW_DOC: Final = 8
 
 #: Longest module name accepted while probing a candidate loader call.
 MAX_MODULE_NAME: Final = 256
@@ -107,7 +113,7 @@ class ModuleConstants:
 
 
 @dataclasses.dataclass
-class RecoveredFunction:
+class RecoveredFunction:  # pylint: disable=too-many-instance-attributes
     """One C implementation matched to the Python function it implements."""
 
     address: int
@@ -115,6 +121,11 @@ class RecoveredFunction:
     module: str
     qualname: str | None = None
     code: CodeObject | None = None
+    doc: str | None = None
+    #: ``Nuitka_Function_New`` was passed a non-NULL annotations argument, so
+    #: this function had annotations even if we cannot say which ones.
+    annotated: bool = False
+    annotations: dict[str, str] | None = None
 
 
 @dataclasses.dataclass
@@ -461,6 +472,121 @@ def _code_by_name(arrays: list[ModuleConstants], name: str, qualname: str | None
     return matches[0] if len(matches) == 1 else None
 
 
+def _slot_value(slots: list[Any], position: int) -> Constant | None:
+    """Return the constant passed at *position* of ``Nuitka_Function_New``."""
+
+    index = position - 1
+    if 0 <= index < len(slots) and slots[index] is not None:
+        return slots[index][1]
+
+    return None
+
+
+def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleConstants]) -> int:
+    """Pair each decoded ``__annotate__`` map with the function it belongs to.
+
+    Nothing in the marshalled code says which function it annotates -- its own
+    qualname is just ``__annotate__`` -- so the pairing is made on parameter
+    names: a map's keys, ``return`` aside, must all be parameters of the
+    function.  That is not by itself decisive, since a return-only map fits
+    every candidate, so this resolves by elimination and accepts a pairing only
+    while exactly one candidate remains.  Whatever stays ambiguous is left
+    unannotated rather than guessed at.
+    """
+
+    maps: list[dict[str, str]] = []
+    for array in arrays:
+        if array.is_global:
+            continue
+        for constant in array.constants:
+            if constant.tag is BlobTag.BLOB_DATA and isinstance(constant.value, (bytes, bytearray)):
+                decoded = decode_annotations(bytes(constant.value))
+                if decoded:
+                    maps.append(decoded)
+
+    pending = [entry for entry in recovered if entry.annotated and entry.code is not None]
+    attached = 0
+    progress = True
+
+    while progress and maps and pending:
+        progress = False
+
+        for mapping in list(maps):
+            keys = set(mapping) - {'return'}
+            candidates = [
+                entry
+                for entry in pending
+                if entry.code is not None and keys <= {str(item) for item in entry.code.arg_names}
+            ]
+
+            if len(candidates) != 1:
+                continue
+
+            candidates[0].annotations = mapping
+            pending.remove(candidates[0])
+            maps.remove(mapping)
+            attached += 1
+            progress = True
+
+    return attached
+
+
+def _doc_and_annotated(call: HighLevelILCall, slots: list[Any]) -> tuple[str | None, bool]:
+    """Read the docstring argument, and whether annotations were passed at all.
+
+    ``doc`` is a plain ``mod_consts`` slot.  ``annotations`` is not: it is the
+    result of calling the module's ``__annotate__`` maker, so it never resolves
+    to a constant.  NULL does resolve, to 0 -- which is what distinguishes a
+    function with no annotations from one whose annotations we cannot name.
+    """
+
+    doc = _constant_text(_slot_value(slots, FUNCTION_NEW_DOC))
+
+    annotated = False
+    if len(call.params) > FUNCTION_NEW_ANNOTATIONS:
+        annotated = extract_address_from_expr(call.params[FUNCTION_NEW_ANNOTATIONS]) != 0
+
+    return doc, annotated
+
+
+def _recover_one(
+    bv: BinaryView, call: HighLevelILCall, arrays: list[ModuleConstants], fallback: str
+) -> RecoveredFunction | None:
+    """Turn one ``Nuitka_Function_New`` call into a recovered function."""
+
+    implementation = extract_address_from_expr(call.params[0])
+    if implementation is None or bv.get_function_at(implementation) is None:
+        return None
+
+    slots = [_resolve_slot(parameter, arrays) for parameter in call.params[1:]]
+    resolved = [slot for slot in slots if slot is not None]
+
+    name = _constant_text(slots[0][1]) if slots[0] is not None else None
+    if name is None:
+        return None
+
+    qualname = _constant_text(slots[1][1]) if len(slots) > 1 and slots[1] is not None else None
+    code = next((constant.value for _, constant in resolved if isinstance(constant.value, CodeObject)), None)
+    if code is None:
+        code = _code_by_name(arrays, name, qualname)
+
+    doc, annotated = _doc_and_annotated(call, slots)
+
+    # Attribute the function to whichever module supplied one of its constants;
+    # module-level names often come from the global array only.
+    owner = next((array for array, _ in resolved if not array.is_global), None)
+
+    return RecoveredFunction(
+        address=implementation,
+        name=name,
+        module=owner.display_name if owner is not None else fallback,
+        qualname=qualname,
+        code=code,
+        doc=doc,
+        annotated=annotated,
+    )
+
+
 def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[RecoveredFunction]:
     """Match ``Nuitka_Function_New`` call sites to implementation addresses.
 
@@ -478,39 +604,13 @@ def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[Recove
         if len(call.params) < MIN_FUNCTION_NEW_PARAMS:
             continue
 
-        implementation = extract_address_from_expr(call.params[0])
-        if implementation is None or bv.get_function_at(implementation) is None:
-            continue
+        entry = _recover_one(bv, call, arrays, fallback)
+        if entry is not None:
+            recovered[entry.address] = entry
 
-        slots = [_resolve_slot(parameter, arrays) for parameter in call.params[1:]]
-        resolved = [slot for slot in slots if slot is not None]
-
-        name = _constant_text(slots[0][1]) if slots[0] is not None else None
-        if name is None:
-            continue
-
-        qualname = _constant_text(slots[1][1]) if len(slots) > 1 and slots[1] is not None else None
-        code = next(
-            (constant.value for _, constant in resolved if isinstance(constant.value, CodeObject)),
-            None,
-        )
-
-        if code is None:
-            code = _code_by_name(arrays, name, qualname)
-
-        # Attribute the function to whichever module supplied one of its
-        # constants; module-level names often come from the global array only.
-        owner = next((array for array, _ in resolved if not array.is_global), None)
-
-        recovered[implementation] = RecoveredFunction(
-            address=implementation,
-            name=name,
-            module=owner.display_name if owner is not None else fallback,
-            qualname=qualname,
-            code=code,
-        )
-
-    return list(recovered.values())
+    entries = list(recovered.values())
+    attach_annotations(entries, arrays)
+    return entries
 
 
 def annotate_constants(bv: BinaryView, module: ModuleConstants) -> int:
@@ -568,7 +668,9 @@ def apply_names(bv: BinaryView, recovered: list[RecoveredFunction]) -> int:
         if code is not None:
             # The Python declaration first: it is what the reader is actually
             # looking for, and the C prototype is identical for every one of these.
-            details.append(code.signature(base))
+            details.append(code.signature(base, entry.annotations))
+            if entry.doc:
+                details.append(f'    """{entry.doc.strip()}"""')
             details.append('')
 
         details.append(f'Nuitka implementation of {entry.module}.{base}')

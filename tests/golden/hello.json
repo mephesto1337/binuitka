@@ -37,12 +37,18 @@
     {
       "address": "0x409210",
       "name": "hello.say_hello",
-      "signature": "def say_hello(name)"
+      "signature": "def say_hello(name: str)",
+      "doc": null,
+      "annotations": {
+        "name": "str"
+      }
     },
     {
       "address": "0x413ab0",
       "name": "hello.test_function",
-      "signature": "def test_function()"
+      "signature": "def test_function()",
+      "doc": null,
+      "annotations": null
     }
   ],
   "prototypes": [

@@ -99,6 +99,28 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
         `*args`, `**kwargs` -- which was validated against `inspect.signature` over 632 stdlib
         functions with zero mismatches. Defaults and annotations are not in a code object and so
         cannot be shown.
+    *   **Docstrings** come from argument 8 of `Nuitka_Function_New`, an ordinary `mod_consts`
+        slot, so they resolve with the same machinery as the name -- but only when data flow
+        reaches that argument, which on a large module it usually does not. `argparse` recovers
+        0 of its 3 docstringed functions (of 137). There is deliberately no fallback: unlike a
+        code object, a docstring has no key to match on, and attaching the wrong one would be
+        worse than attaching none.
+    *   **Annotations** are the one part of a compiled function's *body* that survives. Nuitka
+        does not compile PEP 649 `__annotate__` to C; it stores the code object **marshalled**, as
+        a `BLOB_DATA` constant. `blob.decode_annotations()` reads it with a small stack machine --
+        the bodies are a fixed shape (a `format > 2` guard, then one flat expression per
+        annotation) and use only 13 distinct opcodes across the whole corpus, so nothing needs to
+        be executed. All 51 in the fixtures and corpus decode.
+        **`marshal` is not hardened against malformed input and this data comes from the binary
+        under analysis**, so a crafted `BLOB_DATA` could crash the interpreter in a way the
+        surrounding `except` cannot catch. The bytecode itself is never run.
+    *   Nothing in the marshalled code says which function it annotates -- its own qualname is
+        just `__annotate__`. `attach_annotations` pairs by parameter name (a map's keys, `return`
+        aside, must be parameters of the function) and resolves the rest by elimination, accepting
+        a pairing only while exactly one candidate remains. A return-only map fits everything, so
+        it is only placed once its siblings are. Argument 6 being non-NULL is what says a function
+        had annotations at all; it never resolves to a constant, since it is the `__annotate__`
+        result computed at runtime.
     *   Getting the code object at all needs a fallback. It is arg3 of `Nuitka_Function_New`, but
         on a large module Binary Ninja usually cannot resolve which slot that argument came from
         even when arg1 resolves fine -- **10 of 145 on `argparse`**. `_code_by_name` pairs the

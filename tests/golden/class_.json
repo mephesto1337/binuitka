@@ -37,17 +37,28 @@
     {
       "address": "0x408ec0",
       "name": "class_.SampleClass.__init__",
-      "signature": "def SampleClass.__init__(self, parameter)"
+      "signature": "def SampleClass.__init__(self, parameter: str) -> None",
+      "doc": null,
+      "annotations": {
+        "parameter": "str",
+        "return": "None"
+      }
     },
     {
       "address": "0x4096c0",
       "name": "class_.SampleClass.print_parameter",
-      "signature": "def SampleClass.print_parameter(self)"
+      "signature": "def SampleClass.print_parameter(self)",
+      "doc": "print_parameter docstring\n        ",
+      "annotations": null
     },
     {
       "address": "0x409c60",
       "name": "class_.SampleClass.__str__",
-      "signature": "def SampleClass.__str__(self)"
+      "signature": "def SampleClass.__str__(self) -> str",
+      "doc": null,
+      "annotations": {
+        "return": "str"
+      }
     }
   ],
   "prototypes": [

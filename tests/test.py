@@ -94,6 +94,8 @@ def snapshot(fixture: Fixture, task: Any) -> dict[str, Any]:
                 'address': hex(entry.address),
                 'name': f'{entry.module}.{entry.qualname or entry.name}',
                 'signature': _signature(entry),
+                'doc': entry.doc,
+                'annotations': entry.annotations,
             }
             for entry in sorted(recovery.functions, key=lambda item: item.address)
         ]
@@ -122,7 +124,7 @@ def _signature(entry: Any) -> str | None:
     if entry.code is None:
         return None
 
-    return entry.code.signature(entry.qualname or entry.name)
+    return entry.code.signature(entry.qualname or entry.name, entry.annotations)
 
 
 def _recovered_functions(bv: Any, entries: list[Any]) -> list[Any]:

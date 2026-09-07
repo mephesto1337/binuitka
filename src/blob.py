@@ -16,6 +16,8 @@ after a module holds that module's ``mod_consts``.
 from __future__ import annotations
 
 import dataclasses
+import dis
+import marshal
 import struct
 from collections.abc import Callable
 from typing import Any, Final
@@ -34,6 +36,9 @@ MAX_PARSE_DEPTH: Final = 64
 #: Sanity bound for a single section, used while probing for the blob start.
 MAX_SECTION_SIZE: Final = 64 * 1024 * 1024
 
+#: Code-object kinds declared with ``async def``.
+_ASYNC_KINDS: Final = (CodeFlag.KIND_COROUTINE, CodeFlag.KIND_ASYNCGEN)
+
 _UINT16: Final = struct.Struct('<H')
 _UINT32: Final = struct.Struct('<I')
 _DOUBLE: Final = struct.Struct('<d')
@@ -41,6 +46,13 @@ _DOUBLE: Final = struct.Struct('<d')
 
 class BlobError(Exception):
     """Raised when the byte stream does not decode as a Nuitka blob."""
+
+
+def _with_hint(parameter: str, hints: dict[str, str], prefix: str = '') -> str:
+    """Render one parameter, annotated when the annotation is known."""
+
+    hint = hints.get(parameter)
+    return f'{prefix}{parameter}: {hint}' if hint else f'{prefix}{parameter}'
 
 
 @dataclasses.dataclass
@@ -60,18 +72,11 @@ class CodeObject:  # pylint: disable=too-many-instance-attributes
     def __str__(self) -> str:
         return f'<code {self.qualname} line {self.line_number}>'
 
-    def signature(self, name: str | None = None) -> str:
-        """Render the Python declaration this code object was compiled from.
+    def _parameters(self) -> tuple[list[str], list[str], str | None, str | None]:
+        """Split ``co_varnames`` into positional, keyword-only, ``*`` and ``**``.
 
-        ``co_varnames`` lists every parameter before any other local, in the
-        order CPython fixes: positional first (the leading ``pos_only_count``
-        of them positional-only), then keyword-only, then ``*args``, then
-        ``**kwargs``.  Validated against ``inspect.signature`` over 632 stdlib
-        functions.
-
-        Defaults and annotations live outside the code object, so they cannot
-        be shown; *name* overrides the stored one, which is where the qualified
-        name recovered from ``Nuitka_Function_New`` belongs.
+        Parameters come before any other local in a fixed order, so the counts
+        on the code object are enough to slice them back out.
         """
 
         names = [str(item) for item in self.arg_names]
@@ -89,26 +94,45 @@ class CodeObject:  # pylint: disable=too-many-instance-attributes
         if self.flags & CodeFlag.VARKEYWORDS and index < len(names):
             double_star = names[index]
 
+        return positional, keyword_only, star, double_star
+
+    def signature(self, name: str | None = None, annotations: dict[str, str] | None = None) -> str:
+        """Render the Python declaration this code object was compiled from.
+
+        ``co_varnames`` lists every parameter before any other local, in the
+        order CPython fixes: positional first (the leading ``pos_only_count``
+        of them positional-only), then keyword-only, then ``*args``, then
+        ``**kwargs``.  Validated against ``inspect.signature`` over 632 stdlib
+        functions.
+
+        Defaults and annotations live outside the code object, so they cannot
+        be shown; *name* overrides the stored one, which is where the qualified
+        name recovered from ``Nuitka_Function_New`` belongs.
+        """
+
+        positional, keyword_only, star, double_star = self._parameters()
+        hints = annotations or {}
         parts: list[str] = []
+
         for position, parameter in enumerate(positional):
-            parts.append(parameter)
+            parts.append(_with_hint(parameter, hints))
             if self.pos_only_count and position == self.pos_only_count - 1:
                 parts.append('/')
 
         if star is not None:
-            parts.append(f'*{star}')
+            parts.append(_with_hint(star, hints, '*'))
         elif keyword_only:
             # Bare ``*`` is what separates keyword-only parameters without varargs.
             parts.append('*')
 
-        parts.extend(keyword_only)
+        parts.extend(_with_hint(parameter, hints) for parameter in keyword_only)
 
         if double_star is not None:
-            parts.append(f'**{double_star}')
+            parts.append(_with_hint(double_star, hints, '**'))
 
-        kind = self.flags & CodeFlag.KIND_MASK
-        prefix = 'async def' if kind in (CodeFlag.KIND_COROUTINE, CodeFlag.KIND_ASYNCGEN) else 'def'
-        return f'{prefix} {name or self.name}({", ".join(parts)})'
+        returns = hints.get('return')
+        keyword = 'async def' if self.flags & CodeFlag.KIND_MASK in _ASYNC_KINDS else 'def'
+        return f'{keyword} {name or self.name}({", ".join(parts)})' + (f' -> {returns}' if returns else '')
 
 
 @dataclasses.dataclass
@@ -130,7 +154,10 @@ class Constant:
     def describe(self, limit: int = 48) -> str:
         """Return a short, printable rendition of the decoded value."""
 
-        if isinstance(self.value, CodeObject):
+        if self.tag is BlobTag.BLOB_DATA and isinstance(self.value, (bytes, bytearray)):
+            decoded = decode_annotations(bytes(self.value))
+            text = f'__annotate__ {decoded}' if decoded is not None else repr(self.value)
+        elif isinstance(self.value, CodeObject):
             text = str(self.value)
         elif isinstance(self.value, (str, bytes, bytearray)):
             text = repr(self.value)
@@ -631,6 +658,97 @@ class _Set:
     def __repr__(self) -> str:
         kind = 'frozenset' if self.frozen else 'set'
         return f'{kind}({self.values!r})'
+
+
+def _render_annotation(item: tuple[str, Any]) -> str:
+    kind, value = item
+
+    if kind in ('name', 'expr'):
+        return str(value)
+    if value is None:
+        return 'None'
+    if isinstance(value, str):
+        return repr(value)
+
+    return str(value)
+
+
+def _annotation_push(stack: list[tuple[str, Any]], instruction: Any) -> bool:
+    """Apply one value-producing instruction, or report that it is unknown."""
+
+    name = instruction.opname
+
+    if name in ('LOAD_CONST', 'LOAD_SMALL_INT'):
+        stack.append(('const', instruction.argval))
+    elif name in ('LOAD_GLOBAL', 'LOAD_NAME', 'LOAD_DEREF'):
+        stack.append(('name', instruction.argval))
+    elif name == 'LOAD_ATTR' and stack:
+        stack.append(('expr', f'{_render_annotation(stack.pop())}.{instruction.argval}'))
+    elif name == 'BINARY_SUBSCR' and len(stack) >= 2:
+        index = stack.pop()
+        stack.append(('expr', f'{_render_annotation(stack.pop())}[{_render_annotation(index)}]'))
+    elif name == 'BINARY_OP' and len(stack) >= 2:
+        right = stack.pop()
+        left = stack.pop()
+        stack.append(('expr', f'{_render_annotation(left)} {instruction.argrepr} {_render_annotation(right)}'))
+    elif name == 'BUILD_TUPLE' and len(stack) >= (instruction.arg or 0):
+        items = [stack.pop() for _ in range(instruction.arg or 0)][::-1]
+        stack.append(('expr', '(' + ', '.join(_render_annotation(item) for item in items) + ')'))
+    else:
+        return False
+
+    return True
+
+
+def decode_annotations(data: bytes) -> dict[str, str] | None:
+    """Read a PEP 649 ``__annotate__`` body back into ``{name: annotation}``.
+
+    Nuitka does not compile ``__annotate__`` to C: it stores the code object
+    marshalled, as a ``BLOB_DATA`` constant.  That makes annotations the one
+    piece of a compiled function's *body* that survives, and the bodies have a
+    fixed shape -- a ``format > 2`` guard, then one flat expression per
+    annotation -- so a small stack machine reads them without running
+    anything.  Returns ``None`` for any shape it does not fully understand,
+    since a half-read annotation is worse than none.
+
+    **The code object is attacker-controlled data.**  ``marshal`` is explicitly
+    not hardened against malformed input, so a crafted binary could crash the
+    interpreter here; the ``except`` below cannot catch that.  The bytecode
+    itself is never executed.
+    """
+
+    try:
+        code = marshal.loads(data)
+    except (ValueError, EOFError, TypeError, MemoryError):
+        return None
+
+    if getattr(code, 'co_name', None) != '__annotate__':
+        return None
+
+    stack: list[tuple[str, Any]] = []
+    started = False
+    result: dict[str, str] | None = None
+
+    for instruction in dis.get_instructions(code):
+        name = instruction.opname
+
+        if not started:
+            # Skip the "if format > 2: raise NotImplementedError" preamble.
+            started = name == 'RAISE_VARARGS'
+            continue
+
+        if _annotation_push(stack, instruction):
+            continue
+
+        if name == 'BUILD_MAP' and len(stack) >= 2 * (instruction.arg or 0):
+            flat = [stack.pop() for _ in range(2 * (instruction.arg or 0))][::-1]
+            result = {str(key[1]): _render_annotation(value) for key, value in zip(flat[0::2], flat[1::2])}
+        elif name == 'RETURN_VALUE':
+            break
+        elif name not in ('NOT_TAKEN', 'RESUME', 'CACHE', 'COPY'):
+            return None
+
+    return result
 
 
 def _as_text(value: Any) -> str:
