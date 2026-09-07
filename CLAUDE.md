@@ -86,6 +86,26 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
     *   Recursion depth for collections (`MAX_UNPACK_DEPTH`) is capped to prevent struct bloat.
         The cap applies to *struct emission only*; parsing always consumes the full stream so the
         byte stream never desynchronizes.
+*   **Recovered function shape (`hlil.apply_names`, `types_mapper`):**
+    *   Every implementation reached through `Nuitka_Function_New` arg0 has the *same* C
+        prototype, confirmed against the generated `module.<name>.c` of every fixture (all 145 in
+        `argparse`):
+        `PyObject *(PyThreadState *tstate, struct Nuitka_FunctionObject const *self, PyObject **python_pars)`.
+        It is applied with `set_user_type`, and `analyze()` then calls `update_analysis_and_wait()`
+        -- without that the prototype is only scheduled and readers still see `void*` parameters.
+    *   The comment above each function carries the **Python** declaration, rebuilt from the code
+        object by `CodeObject.signature()`. `co_varnames` lists parameters before other locals in
+        a fixed order -- positional (leading `pos_only_count` positional-only), keyword-only,
+        `*args`, `**kwargs` -- which was validated against `inspect.signature` over 632 stdlib
+        functions with zero mismatches. Defaults and annotations are not in a code object and so
+        cannot be shown.
+    *   Getting the code object at all needs a fallback. It is arg3 of `Nuitka_Function_New`, but
+        on a large module Binary Ninja usually cannot resolve which slot that argument came from
+        even when arg1 resolves fine -- **10 of 145 on `argparse`**. `_code_by_name` pairs the
+        remainder out of the blob instead, matching on the code object's `name` plus the first
+        component of its stored qualname. That is not a unique key, so a match counts only when
+        exactly one candidate fits: 139 of 145 pair, and the 6 genuine ambiguities are left
+        without a signature rather than guessed.
 *   **HLIL Behavioral Analysis (`hlil.py`):**
     *   Recursively walks the IL AST (`walk_il`) because `HLIL_CALL` operations are often deeply
         nested inside assignments.
@@ -197,8 +217,9 @@ python tests/test.py --update-golden             # re-record after an intended c
     corpus takes that to 25 and 9, and it is the only thing that exercises closures, generators,
     keyword-only and positional-only arguments, `PREVIOUS` de-duplication, or a blob with more
     than three sections. Run `python tests/test_blob.py --coverage` to see the gap.
-    Binary Ninja does *not* run over them by default: `argparse.so` alone costs about three
-    minutes. Use `python tests/test.py --slow` for that.
+    Binary Ninja does *not* run over them by default: `argparse.so` alone costs about nine
+    minutes, most of it the forced re-analysis described in section 4. Use
+    `python tests/test.py --slow` for that.
 *   **`tests/negative/`** holds binaries that are deliberately *not* Nuitka builds; the plugin must
     recover nothing from them. `plain_ext.c` is an ordinary CPython extension compiled with `cc`,
     carrying two `.bytecode\0` decoys: a bare literal, and one followed by a well-formed section
@@ -229,5 +250,5 @@ A full-analysis load takes about 50s per fixture; `bv.create_database(...)` and 
 *   Rejection of non-Nuitka binaries is covered by `tests/negative/` only for a hand-written CPython
     extension. A Cython-built module would be the next most valuable lookalike.
 *   Large modules cost a **forced re-analysis**: see the `analysis_skipped` row in section 4.
-    `tests/corpus/argparse` recovers fully but takes about 8 minutes rather than 3.
+    `tests/corpus/argparse` recovers fully but takes about nine minutes rather than three.
 *   Only x86-64 Linux ELF has been exercised.

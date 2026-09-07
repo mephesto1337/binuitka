@@ -93,9 +93,15 @@ def snapshot(fixture: Fixture, task: Any) -> dict[str, Any]:
             {
                 'address': hex(entry.address),
                 'name': f'{entry.module}.{entry.qualname or entry.name}',
+                'signature': _signature(entry),
             }
             for entry in sorted(recovery.functions, key=lambda item: item.address)
         ]
+        # One prototype is shared by every implementation, so a set of size
+        # other than one means the typing pass regressed.
+        result['prototypes'] = sorted(
+            {str(function.type) for function in _recovered_functions(task.bv, recovery.functions)}
+        )
         result['renamed'] = recovery.renamed
         result['slots_named'] = recovery.slots_named
 
@@ -108,6 +114,20 @@ def snapshot(fixture: Fixture, task: Any) -> dict[str, Any]:
         }
 
     return result
+
+
+def _signature(entry: Any) -> str | None:
+    """The Python declaration the implementation was compiled from."""
+
+    if entry.code is None:
+        return None
+
+    return entry.code.signature(entry.qualname or entry.name)
+
+
+def _recovered_functions(bv: Any, entries: list[Any]) -> list[Any]:
+    found = (bv.get_function_at(entry.address) for entry in entries)
+    return [function for function in found if function is not None]
 
 
 def compare(actual: Any, expected: Any, path: str, failures: list[str], lower_bound: bool = False) -> None:

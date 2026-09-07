@@ -36,584 +36,732 @@
   "functions": [
     {
       "address": "0x4081b0",
-      "name": "argparse._identity"
+      "name": "argparse._identity",
+      "signature": "def _identity(value)"
     },
     {
       "address": "0x408200",
-      "name": "argparse._AttributeHolder._get_args"
+      "name": "argparse._AttributeHolder._get_args",
+      "signature": "def _AttributeHolder._get_args(self)"
     },
     {
       "address": "0x408250",
-      "name": "argparse._AttributeHolder._get_kwargs"
+      "name": "argparse._AttributeHolder._get_kwargs",
+      "signature": "def _AttributeHolder._get_kwargs(self)"
     },
     {
       "address": "0x4088f0",
-      "name": "argparse.HelpFormatter._Section.__init__"
+      "name": "argparse.HelpFormatter._Section.__init__",
+      "signature": null
     },
     {
       "address": "0x408f60",
-      "name": "argparse.HelpFormatter._indent"
+      "name": "argparse.HelpFormatter._indent",
+      "signature": "def HelpFormatter._indent(self)"
     },
     {
       "address": "0x40c0d0",
-      "name": "argparse._AttributeHolder.__repr__"
+      "name": "argparse._AttributeHolder.__repr__",
+      "signature": "def _AttributeHolder.__repr__(self)"
     },
     {
       "address": "0x40de10",
-      "name": "argparse.HelpFormatter._dedent"
+      "name": "argparse.HelpFormatter._dedent",
+      "signature": "def HelpFormatter._dedent(self)"
     },
     {
       "address": "0x40ff70",
-      "name": "argparse.HelpFormatter._Section.format_help"
+      "name": "argparse.HelpFormatter._Section.format_help",
+      "signature": null
     },
     {
       "address": "0x413c40",
-      "name": "argparse._copy_items"
+      "name": "argparse._copy_items",
+      "signature": "def _copy_items(items)"
     },
     {
       "address": "0x4143b0",
-      "name": "argparse.HelpFormatter._set_color"
+      "name": "argparse.HelpFormatter._set_color",
+      "signature": "def HelpFormatter._set_color(self, color)"
     },
     {
       "address": "0x4151e0",
-      "name": "argparse.HelpFormatter.__init__"
+      "name": "argparse.HelpFormatter.__init__",
+      "signature": "def HelpFormatter.__init__(self, prog, indent_increment, max_help_position, width, color)"
     },
     {
       "address": "0x4162e0",
-      "name": "argparse.HelpFormatter._add_item"
+      "name": "argparse.HelpFormatter._add_item",
+      "signature": "def HelpFormatter._add_item(self, func, args)"
     },
     {
       "address": "0x4169d0",
-      "name": "argparse.HelpFormatter.end_section"
+      "name": "argparse.HelpFormatter.end_section",
+      "signature": "def HelpFormatter.end_section(self)"
     },
     {
       "address": "0x416f70",
-      "name": "argparse.HelpFormatter.start_section"
+      "name": "argparse.HelpFormatter.start_section",
+      "signature": "def HelpFormatter.start_section(self, heading)"
     },
     {
       "address": "0x417830",
-      "name": "argparse.HelpFormatter.add_text"
+      "name": "argparse.HelpFormatter.add_text",
+      "signature": "def HelpFormatter.add_text(self, text)"
     },
     {
       "address": "0x417f50",
-      "name": "argparse.HelpFormatter.add_usage"
+      "name": "argparse.HelpFormatter.add_usage",
+      "signature": "def HelpFormatter.add_usage(self, usage, actions, groups, prefix)"
     },
     {
       "address": "0x4187f0",
-      "name": "argparse.HelpFormatter.add_arguments"
+      "name": "argparse.HelpFormatter.add_arguments",
+      "signature": "def HelpFormatter.add_arguments(self, actions)"
     },
     {
       "address": "0x4191a0",
-      "name": "argparse.HelpFormatter.add_argument.<locals>.<lambda>"
+      "name": "argparse.HelpFormatter.add_argument.<locals>.<lambda>",
+      "signature": "def HelpFormatter.add_argument.<locals>.<lambda>(x)"
     },
     {
       "address": "0x419820",
-      "name": "argparse.HelpFormatter.add_argument"
+      "name": "argparse.HelpFormatter.add_argument",
+      "signature": "def HelpFormatter.add_argument(self, action)"
     },
     {
       "address": "0x41aa50",
-      "name": "argparse.HelpFormatter.format_help"
+      "name": "argparse.HelpFormatter.format_help",
+      "signature": null
     },
     {
       "address": "0x41b2b0",
-      "name": "argparse.HelpFormatter._join_parts"
+      "name": "argparse.HelpFormatter._join_parts",
+      "signature": "def HelpFormatter._join_parts(self, part_strings)"
     },
     {
       "address": "0x41bd40",
-      "name": "argparse.HelpFormatter._format_usage"
+      "name": "argparse.HelpFormatter._format_usage",
+      "signature": "def HelpFormatter._format_usage(self, usage, actions, groups, prefix)"
     },
     {
       "address": "0x41f910",
-      "name": "argparse.HelpFormatter._is_long_option"
+      "name": "argparse.HelpFormatter._is_long_option",
+      "signature": "def HelpFormatter._is_long_option(self, string)"
     },
     {
       "address": "0x41ff00",
-      "name": "argparse.HelpFormatter._format_usage.<locals>.get_lines"
+      "name": "argparse.HelpFormatter._format_usage.<locals>.get_lines",
+      "signature": "def HelpFormatter._format_usage.<locals>.get_lines(parts, indent, prefix)"
     },
     {
       "address": "0x4223a0",
-      "name": "argparse.HelpFormatter._get_actions_usage_parts"
+      "name": "argparse.HelpFormatter._get_actions_usage_parts",
+      "signature": "def HelpFormatter._get_actions_usage_parts(self, actions, groups)"
     },
     {
       "address": "0x428270",
-      "name": "argparse.HelpFormatter._format_text"
+      "name": "argparse.HelpFormatter._format_text",
+      "signature": "def HelpFormatter._format_text(self, text)"
     },
     {
       "address": "0x428cf0",
-      "name": "argparse.HelpFormatter._format_action"
+      "name": "argparse.HelpFormatter._format_action",
+      "signature": "def HelpFormatter._format_action(self, action)"
     },
     {
       "address": "0x42b580",
-      "name": "argparse.HelpFormatter._get_help_string"
+      "name": "argparse.HelpFormatter._get_help_string",
+      "signature": "def HelpFormatter._get_help_string(self, action)"
     },
     {
       "address": "0x42bad0",
-      "name": "argparse.HelpFormatter._get_default_metavar_for_positional"
+      "name": "argparse.HelpFormatter._get_default_metavar_for_positional",
+      "signature": "def HelpFormatter._get_default_metavar_for_positional(self, action)"
     },
     {
       "address": "0x42c020",
-      "name": "argparse.HelpFormatter._format_action_invocation"
+      "name": "argparse.HelpFormatter._format_action_invocation",
+      "signature": "def HelpFormatter._format_action_invocation(self, action)"
     },
     {
       "address": "0x42d3e0",
-      "name": "argparse.HelpFormatter._metavar_formatter"
+      "name": "argparse.HelpFormatter._metavar_formatter",
+      "signature": "def HelpFormatter._metavar_formatter(self, action, default_metavar)"
     },
     {
       "address": "0x42dd20",
-      "name": "argparse.HelpFormatter._metavar_formatter.<locals>.format"
+      "name": "argparse.HelpFormatter._metavar_formatter.<locals>.format",
+      "signature": "def HelpFormatter._metavar_formatter.<locals>.format(tuple_size)"
     },
     {
       "address": "0x42e5f0",
-      "name": "argparse.HelpFormatter._format_args"
+      "name": "argparse.HelpFormatter._format_args",
+      "signature": "def HelpFormatter._format_args(self, action, default_metavar)"
     },
     {
       "address": "0x4300c0",
-      "name": "argparse.HelpFormatter._expand_help"
+      "name": "argparse.HelpFormatter._expand_help",
+      "signature": "def HelpFormatter._expand_help(self, action)"
     },
     {
       "address": "0x4311c0",
-      "name": "argparse.HelpFormatter._get_default_metavar_for_optional"
+      "name": "argparse.HelpFormatter._get_default_metavar_for_optional",
+      "signature": "def HelpFormatter._get_default_metavar_for_optional(self, action)"
     },
     {
       "address": "0x4317c0",
-      "name": "argparse.HelpFormatter._iter_indented_subactions"
+      "name": "argparse.HelpFormatter._iter_indented_subactions",
+      "signature": "def HelpFormatter._iter_indented_subactions(self, action)"
     },
     {
       "address": "0x432c70",
-      "name": "argparse.RawDescriptionHelpFormatter._fill_text"
+      "name": "argparse.RawDescriptionHelpFormatter._fill_text",
+      "signature": "def RawDescriptionHelpFormatter._fill_text(self, text, width, indent)"
     },
     {
       "address": "0x433540",
-      "name": "argparse.HelpFormatter._format_action_invocation.<locals>.color_option_strings"
+      "name": "argparse.HelpFormatter._format_action_invocation.<locals>.color_option_strings",
+      "signature": "def HelpFormatter._format_action_invocation.<locals>.color_option_strings(strings)"
     },
     {
       "address": "0x434760",
-      "name": "argparse.HelpFormatter._split_lines"
+      "name": "argparse.HelpFormatter._split_lines",
+      "signature": "def HelpFormatter._split_lines(self, text, width)"
     },
     {
       "address": "0x434f90",
-      "name": "argparse.HelpFormatter._fill_text"
+      "name": "argparse.HelpFormatter._fill_text",
+      "signature": "def HelpFormatter._fill_text(self, text, width, indent)"
     },
     {
       "address": "0x4360d0",
-      "name": "argparse.RawTextHelpFormatter._split_lines"
+      "name": "argparse.RawTextHelpFormatter._split_lines",
+      "signature": "def RawTextHelpFormatter._split_lines(self, text, width)"
     },
     {
       "address": "0x4366d0",
-      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_optional"
+      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_optional",
+      "signature": "def MetavarTypeHelpFormatter._get_default_metavar_for_optional(self, action)"
     },
     {
       "address": "0x436c60",
-      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_positional"
+      "name": "argparse.MetavarTypeHelpFormatter._get_default_metavar_for_positional",
+      "signature": "def MetavarTypeHelpFormatter._get_default_metavar_for_positional(self, action)"
     },
     {
       "address": "0x4371f0",
-      "name": "argparse.ArgumentDefaultsHelpFormatter._get_help_string"
+      "name": "argparse.ArgumentDefaultsHelpFormatter._get_help_string",
+      "signature": "def ArgumentDefaultsHelpFormatter._get_help_string(self, action)"
     },
     {
       "address": "0x4383a0",
-      "name": "argparse.BooleanOptionalAction.format_usage"
+      "name": "argparse.BooleanOptionalAction.format_usage",
+      "signature": "def BooleanOptionalAction.format_usage(self)"
     },
     {
       "address": "0x4388c0",
-      "name": "argparse._get_action_name"
+      "name": "argparse._get_action_name",
+      "signature": "def _get_action_name(argument)"
     },
     {
       "address": "0x4399b0",
-      "name": "argparse.Action.__init__"
+      "name": "argparse.Action.__init__",
+      "signature": "def Action.__init__(self, option_strings, dest, nargs, const, default, type, choices, required, help, metavar, deprecated)"
     },
     {
       "address": "0x43a2d0",
-      "name": "argparse.Action.__call__"
+      "name": "argparse.Action.__call__",
+      "signature": "def Action.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x43a7b0",
-      "name": "argparse.ArgumentError.__init__"
+      "name": "argparse.ArgumentError.__init__",
+      "signature": "def ArgumentError.__init__(self, argument, message)"
     },
     {
       "address": "0x43adc0",
-      "name": "argparse.ArgumentError.__str__"
+      "name": "argparse.ArgumentError.__str__",
+      "signature": "def ArgumentError.__str__(self)"
     },
     {
       "address": "0x43b560",
-      "name": "argparse.Action._get_kwargs"
+      "name": "argparse.Action._get_kwargs",
+      "signature": "def Action._get_kwargs(self)"
     },
     {
       "address": "0x43c190",
-      "name": "argparse.Action.format_usage"
+      "name": "argparse.Action.format_usage",
+      "signature": "def Action.format_usage(self)"
     },
     {
       "address": "0x43c6c0",
-      "name": "argparse.BooleanOptionalAction.__init__"
+      "name": "argparse.BooleanOptionalAction.__init__",
+      "signature": "def BooleanOptionalAction.__init__(self, option_strings, dest, default, required, help, deprecated)"
     },
     {
       "address": "0x43d970",
-      "name": "argparse.BooleanOptionalAction.__call__"
+      "name": "argparse.BooleanOptionalAction.__call__",
+      "signature": "def BooleanOptionalAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x43e220",
-      "name": "argparse._StoreAction.__call__"
+      "name": "argparse._StoreAction.__call__",
+      "signature": "def _StoreAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x43e920",
-      "name": "argparse._StoreAction.__init__"
+      "name": "argparse._StoreAction.__init__",
+      "signature": "def _StoreAction.__init__(self, option_strings, dest, nargs, const, default, type, choices, required, help, metavar, deprecated)"
     },
     {
       "address": "0x43f530",
-      "name": "argparse._StoreConstAction.__init__"
+      "name": "argparse._StoreConstAction.__init__",
+      "signature": "def _StoreConstAction.__init__(self, option_strings, dest, const, default, required, help, metavar, deprecated)"
     },
     {
       "address": "0x43fee0",
-      "name": "argparse._StoreConstAction.__call__"
+      "name": "argparse._StoreConstAction.__call__",
+      "signature": "def _StoreConstAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x4406d0",
-      "name": "argparse._StoreTrueAction.__init__"
+      "name": "argparse._StoreTrueAction.__init__",
+      "signature": "def _StoreTrueAction.__init__(self, option_strings, dest, default, required, help, deprecated)"
     },
     {
       "address": "0x440fb0",
-      "name": "argparse._StoreFalseAction.__init__"
+      "name": "argparse._StoreFalseAction.__init__",
+      "signature": "def _StoreFalseAction.__init__(self, option_strings, dest, default, required, help, deprecated)"
     },
     {
       "address": "0x441890",
-      "name": "argparse._AppendAction.__init__"
+      "name": "argparse._AppendAction.__init__",
+      "signature": "def _AppendAction.__init__(self, option_strings, dest, nargs, const, default, type, choices, required, help, metavar, deprecated)"
     },
     {
       "address": "0x4424a0",
-      "name": "argparse._AppendAction.__call__"
+      "name": "argparse._AppendAction.__call__",
+      "signature": "def _AppendAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x442d90",
-      "name": "argparse._AppendConstAction.__call__"
+      "name": "argparse._AppendConstAction.__call__",
+      "signature": "def _AppendConstAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x4436d0",
-      "name": "argparse._AppendConstAction.__init__"
+      "name": "argparse._AppendConstAction.__init__",
+      "signature": "def _AppendConstAction.__init__(self, option_strings, dest, const, default, required, help, metavar, deprecated)"
     },
     {
       "address": "0x444090",
-      "name": "argparse._CountAction.__init__"
+      "name": "argparse._CountAction.__init__",
+      "signature": "def _CountAction.__init__(self, option_strings, dest, default, required, help, deprecated)"
     },
     {
       "address": "0x444980",
-      "name": "argparse._CountAction.__call__"
+      "name": "argparse._CountAction.__call__",
+      "signature": "def _CountAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x445260",
-      "name": "argparse._HelpAction.__init__"
+      "name": "argparse._HelpAction.__init__",
+      "signature": "def _HelpAction.__init__(self, option_strings, dest, default, help, deprecated)"
     },
     {
       "address": "0x445ac0",
-      "name": "argparse._HelpAction.__call__"
+      "name": "argparse._HelpAction.__call__",
+      "signature": "def _HelpAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x446180",
-      "name": "argparse._VersionAction.__init__"
+      "name": "argparse._VersionAction.__init__",
+      "signature": "def _VersionAction.__init__(self, option_strings, version, dest, default, help, deprecated)"
     },
     {
       "address": "0x446af0",
-      "name": "argparse._VersionAction.__call__"
+      "name": "argparse._VersionAction.__call__",
+      "signature": "def _VersionAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x4475d0",
-      "name": "argparse._SubParsersAction._ChoicesPseudoAction.__init__"
+      "name": "argparse._SubParsersAction._ChoicesPseudoAction.__init__",
+      "signature": null
     },
     {
       "address": "0x4480b0",
-      "name": "argparse._SubParsersAction.__init__"
+      "name": "argparse._SubParsersAction.__init__",
+      "signature": null
     },
     {
       "address": "0x448b20",
-      "name": "argparse._SubParsersAction._get_subactions"
+      "name": "argparse._SubParsersAction._get_subactions",
+      "signature": "def _SubParsersAction._get_subactions(self)"
     },
     {
       "address": "0x449010",
-      "name": "argparse._ExtendAction.__call__"
+      "name": "argparse._ExtendAction.__call__",
+      "signature": "def _ExtendAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x44a110",
-      "name": "argparse.Namespace.__init__"
+      "name": "argparse.Namespace.__init__",
+      "signature": "def Namespace.__init__(self, **kwargs)"
     },
     {
       "address": "0x44b550",
-      "name": "argparse.FileType.__repr__"
+      "name": "argparse.FileType.__repr__",
+      "signature": "def FileType.__repr__(self)"
     },
     {
       "address": "0x44cda0",
-      "name": "argparse._SubParsersAction.add_parser"
+      "name": "argparse._SubParsersAction.add_parser",
+      "signature": "def _SubParsersAction.add_parser(self, name, *, deprecated, **kwargs)"
     },
     {
       "address": "0x44e990",
-      "name": "argparse._SubParsersAction.__call__"
+      "name": "argparse._SubParsersAction.__call__",
+      "signature": "def _SubParsersAction.__call__(self, parser, namespace, values, option_string)"
     },
     {
       "address": "0x4508b0",
-      "name": "argparse.FileType.__call__"
+      "name": "argparse.FileType.__call__",
+      "signature": "def FileType.__call__(self, string)"
     },
     {
       "address": "0x451fd0",
-      "name": "argparse.FileType.__init__"
+      "name": "argparse.FileType.__init__",
+      "signature": "def FileType.__init__(self, mode, bufsize, encoding, errors)"
     },
     {
       "address": "0x452ea0",
-      "name": "argparse.Namespace.__eq__"
+      "name": "argparse.Namespace.__eq__",
+      "signature": "def Namespace.__eq__(self, other)"
     },
     {
       "address": "0x4535c0",
-      "name": "argparse.Namespace.__contains__"
+      "name": "argparse.Namespace.__contains__",
+      "signature": "def Namespace.__contains__(self, key)"
     },
     {
       "address": "0x453be0",
-      "name": "argparse._ActionsContainer.__init__"
+      "name": "argparse._ActionsContainer.__init__",
+      "signature": "def _ActionsContainer.__init__(self, description, prefix_chars, argument_default, conflict_handler)"
     },
     {
       "address": "0x4554e0",
-      "name": "argparse._ActionsContainer.register"
+      "name": "argparse._ActionsContainer.register",
+      "signature": "def _ActionsContainer.register(self, registry_name, value, object)"
     },
     {
       "address": "0x455c10",
-      "name": "argparse._ActionsContainer._registry_get"
+      "name": "argparse._ActionsContainer._registry_get",
+      "signature": "def _ActionsContainer._registry_get(self, registry_name, value, default)"
     },
     {
       "address": "0x4562f0",
-      "name": "argparse._ActionsContainer.set_defaults"
+      "name": "argparse._ActionsContainer.set_defaults",
+      "signature": "def _ActionsContainer.set_defaults(self, **kwargs)"
     },
     {
       "address": "0x456d50",
-      "name": "argparse._ActionsContainer.get_default"
+      "name": "argparse._ActionsContainer.get_default",
+      "signature": "def _ActionsContainer.get_default(self, dest)"
     },
     {
       "address": "0x458690",
-      "name": "argparse._ActionsContainer.add_argument"
+      "name": "argparse._ActionsContainer.add_argument",
+      "signature": "def _ActionsContainer.add_argument(self, *args, **kwargs)"
     },
     {
       "address": "0x45aa40",
-      "name": "argparse._ActionsContainer.add_argument_group"
+      "name": "argparse._ActionsContainer.add_argument_group",
+      "signature": "def _ActionsContainer.add_argument_group(self, *args, **kwargs)"
     },
     {
       "address": "0x45bf70",
-      "name": "argparse._ActionsContainer.add_mutually_exclusive_group"
+      "name": "argparse._ActionsContainer.add_mutually_exclusive_group",
+      "signature": "def _ActionsContainer.add_mutually_exclusive_group(self, **kwargs)"
     },
     {
       "address": "0x45d120",
-      "name": "argparse._ActionsContainer._remove_action"
+      "name": "argparse._ActionsContainer._remove_action",
+      "signature": "def _ActionsContainer._remove_action(self, action)"
     },
     {
       "address": "0x45d700",
-      "name": "argparse._ActionsContainer._add_action"
+      "name": "argparse._ActionsContainer._add_action",
+      "signature": "def _ActionsContainer._add_action(self, action)"
     },
     {
       "address": "0x45e840",
-      "name": "argparse._ActionsContainer._add_container_actions"
+      "name": "argparse._ActionsContainer._add_container_actions",
+      "signature": "def _ActionsContainer._add_container_actions(self, container)"
     },
     {
       "address": "0x460820",
-      "name": "argparse._ActionsContainer._get_positional_kwargs"
+      "name": "argparse._ActionsContainer._get_positional_kwargs",
+      "signature": "def _ActionsContainer._get_positional_kwargs(self, dest, **kwargs)"
     },
     {
       "address": "0x4611a0",
-      "name": "argparse._ActionsContainer._get_optional_kwargs"
+      "name": "argparse._ActionsContainer._get_optional_kwargs",
+      "signature": "def _ActionsContainer._get_optional_kwargs(self, *args, **kwargs)"
     },
     {
       "address": "0x462a80",
-      "name": "argparse._ActionsContainer._pop_action_class"
+      "name": "argparse._ActionsContainer._pop_action_class",
+      "signature": "def _ActionsContainer._pop_action_class(self, kwargs, default)"
     },
     {
       "address": "0x463180",
-      "name": "argparse._ActionsContainer._check_conflict"
+      "name": "argparse._ActionsContainer._check_conflict",
+      "signature": "def _ActionsContainer._check_conflict(self, action)"
     },
     {
       "address": "0x463fb0",
-      "name": "argparse._ActionsContainer._handle_conflict_error"
+      "name": "argparse._ActionsContainer._handle_conflict_error",
+      "signature": "def _ActionsContainer._handle_conflict_error(self, action, conflicting_actions)"
     },
     {
       "address": "0x464e70",
-      "name": "argparse._ActionsContainer._get_handler"
+      "name": "argparse._ActionsContainer._get_handler",
+      "signature": "def _ActionsContainer._get_handler(self)"
     },
     {
       "address": "0x4658a0",
-      "name": "argparse._ActionsContainer._handle_conflict_resolve"
+      "name": "argparse._ActionsContainer._handle_conflict_resolve",
+      "signature": "def _ActionsContainer._handle_conflict_resolve(self, action, conflicting_actions)"
     },
     {
       "address": "0x466b40",
-      "name": "argparse._ActionsContainer._check_help"
+      "name": "argparse._ActionsContainer._check_help",
+      "signature": "def _ActionsContainer._check_help(self, action)"
     },
     {
       "address": "0x467510",
-      "name": "argparse._ArgumentGroup.add_argument_group"
+      "name": "argparse._ArgumentGroup.add_argument_group",
+      "signature": "def _ArgumentGroup.add_argument_group(self, *args, **kwargs)"
     },
     {
       "address": "0x467960",
-      "name": "argparse._MutuallyExclusiveGroup._add_action"
+      "name": "argparse._MutuallyExclusiveGroup._add_action",
+      "signature": "def _MutuallyExclusiveGroup._add_action(self, action)"
     },
     {
       "address": "0x468130",
-      "name": "argparse._MutuallyExclusiveGroup._remove_action"
+      "name": "argparse._MutuallyExclusiveGroup._remove_action",
+      "signature": "def _MutuallyExclusiveGroup._remove_action(self, action)"
     },
     {
       "address": "0x468780",
-      "name": "argparse._MutuallyExclusiveGroup.add_mutually_exclusive_group"
+      "name": "argparse._MutuallyExclusiveGroup.add_mutually_exclusive_group",
+      "signature": "def _MutuallyExclusiveGroup.add_mutually_exclusive_group(self, **kwargs)"
     },
     {
       "address": "0x468bb0",
-      "name": "argparse._ArgumentGroup._add_action"
+      "name": "argparse._ArgumentGroup._add_action",
+      "signature": "def _ArgumentGroup._add_action(self, action)"
     },
     {
       "address": "0x469290",
-      "name": "argparse._ArgumentGroup._remove_action"
+      "name": "argparse._ArgumentGroup._remove_action",
+      "signature": "def _ArgumentGroup._remove_action(self, action)"
     },
     {
       "address": "0x469960",
-      "name": "argparse._MutuallyExclusiveGroup.__init__"
+      "name": "argparse._MutuallyExclusiveGroup.__init__",
+      "signature": "def _MutuallyExclusiveGroup.__init__(self, container, required)"
     },
     {
       "address": "0x469fa0",
-      "name": "argparse._prog_name"
+      "name": "argparse._prog_name",
+      "signature": "def _prog_name(prog)"
     },
     {
       "address": "0x46afc0",
-      "name": "argparse.ArgumentParser.__init__"
+      "name": "argparse.ArgumentParser.__init__",
+      "signature": "def ArgumentParser.__init__(self, prog, usage, description, epilog, parents, formatter_class, prefix_chars, fromfile_prefix_chars, argument_default, conflict_handler, add_help, allow_abbrev, exit_on_error, *, suggest_on_error, color)"
     },
     {
       "address": "0x46e580",
-      "name": "argparse._ArgumentGroup.__init__"
+      "name": "argparse._ArgumentGroup.__init__",
+      "signature": "def _ArgumentGroup.__init__(self, container, title, description, **kwargs)"
     },
     {
       "address": "0x46f780",
-      "name": "argparse.ArgumentParser._get_kwargs"
+      "name": "argparse.ArgumentParser._get_kwargs",
+      "signature": "def ArgumentParser._get_kwargs(self)"
     },
     {
       "address": "0x470330",
-      "name": "argparse.ArgumentParser.add_subparsers"
+      "name": "argparse.ArgumentParser.add_subparsers",
+      "signature": "def ArgumentParser.add_subparsers(self, **kwargs)"
     },
     {
       "address": "0x471840",
-      "name": "argparse.ArgumentParser._add_action"
+      "name": "argparse.ArgumentParser._add_action",
+      "signature": "def ArgumentParser._add_action(self, action)"
     },
     {
       "address": "0x471fa0",
-      "name": "argparse.ArgumentParser._get_optional_actions"
+      "name": "argparse.ArgumentParser._get_optional_actions",
+      "signature": "def ArgumentParser._get_optional_actions(self)"
     },
     {
       "address": "0x472ae0",
-      "name": "argparse.ArgumentParser._get_positional_actions"
+      "name": "argparse.ArgumentParser._get_positional_actions",
+      "signature": "def ArgumentParser._get_positional_actions(self)"
     },
     {
       "address": "0x4735a0",
-      "name": "argparse.ArgumentParser.parse_args"
+      "name": "argparse.ArgumentParser.parse_args",
+      "signature": "def ArgumentParser.parse_args(self, args, namespace)"
     },
     {
       "address": "0x4742f0",
-      "name": "argparse.ArgumentParser.parse_known_args"
+      "name": "argparse.ArgumentParser.parse_known_args",
+      "signature": "def ArgumentParser.parse_known_args(self, args, namespace)"
     },
     {
       "address": "0x474910",
-      "name": "argparse.ArgumentParser._parse_known_args2"
+      "name": "argparse.ArgumentParser._parse_known_args2",
+      "signature": "def ArgumentParser._parse_known_args2(self, args, namespace, intermixed)"
     },
     {
       "address": "0x4768c0",
-      "name": "argparse.ArgumentParser._parse_known_args"
+      "name": "argparse.ArgumentParser._parse_known_args",
+      "signature": "def ArgumentParser._parse_known_args(self, arg_strings, namespace, intermixed)"
     },
     {
       "address": "0x47fd50",
-      "name": "argparse.ArgumentParser._parse_known_args.<locals>.take_action"
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.take_action",
+      "signature": "def ArgumentParser._parse_known_args.<locals>.take_action(action, argument_strings, option_string)"
     },
     {
       "address": "0x481180",
-      "name": "argparse.ArgumentParser.convert_arg_line_to_args"
+      "name": "argparse.ArgumentParser.convert_arg_line_to_args",
+      "signature": "def ArgumentParser.convert_arg_line_to_args(self, arg_line)"
     },
     {
       "address": "0x481240",
-      "name": "argparse.ArgumentParser._match_argument"
+      "name": "argparse.ArgumentParser._match_argument",
+      "signature": "def ArgumentParser._match_argument(self, action, arg_strings_pattern)"
     },
     {
       "address": "0x482090",
-      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_optional"
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_optional",
+      "signature": "def ArgumentParser._parse_known_args.<locals>.consume_optional(start_index)"
     },
     {
       "address": "0x487670",
-      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_positionals"
+      "name": "argparse.ArgumentParser._parse_known_args.<locals>.consume_positionals",
+      "signature": "def ArgumentParser._parse_known_args.<locals>.consume_positionals(start_index)"
     },
     {
       "address": "0x48a600",
-      "name": "argparse.ArgumentParser._read_args_from_files"
+      "name": "argparse.ArgumentParser._read_args_from_files",
+      "signature": "def ArgumentParser._read_args_from_files(self, arg_strings)"
     },
     {
       "address": "0x48d0c0",
-      "name": "argparse.ArgumentParser._match_arguments_partial"
+      "name": "argparse.ArgumentParser._match_arguments_partial",
+      "signature": "def ArgumentParser._match_arguments_partial(self, actions, arg_strings_pattern)"
     },
     {
       "address": "0x48ef60",
-      "name": "argparse.ArgumentParser._parse_optional"
+      "name": "argparse.ArgumentParser._parse_optional",
+      "signature": "def ArgumentParser._parse_optional(self, arg_string)"
     },
     {
       "address": "0x490660",
-      "name": "argparse.ArgumentParser._get_option_tuples"
+      "name": "argparse.ArgumentParser._get_option_tuples",
+      "signature": "def ArgumentParser._get_option_tuples(self, option_string)"
     },
     {
       "address": "0x493100",
-      "name": "argparse.ArgumentParser._get_nargs_pattern"
+      "name": "argparse.ArgumentParser._get_nargs_pattern",
+      "signature": "def ArgumentParser._get_nargs_pattern(self, action)"
     },
     {
       "address": "0x493d90",
-      "name": "argparse.ArgumentParser.parse_intermixed_args"
+      "name": "argparse.ArgumentParser.parse_intermixed_args",
+      "signature": "def ArgumentParser.parse_intermixed_args(self, args, namespace)"
     },
     {
       "address": "0x494ae0",
-      "name": "argparse.ArgumentParser.parse_known_intermixed_args"
+      "name": "argparse.ArgumentParser.parse_known_intermixed_args",
+      "signature": "def ArgumentParser.parse_known_intermixed_args(self, args, namespace)"
     },
     {
       "address": "0x4959b0",
-      "name": "argparse.ArgumentParser._get_values"
+      "name": "argparse.ArgumentParser._get_values",
+      "signature": "def ArgumentParser._get_values(self, action, arg_strings)"
     },
     {
       "address": "0x4981d0",
-      "name": "argparse.ArgumentParser._get_value"
+      "name": "argparse.ArgumentParser._get_value",
+      "signature": "def ArgumentParser._get_value(self, action, arg_string)"
     },
     {
       "address": "0x499440",
-      "name": "argparse.ArgumentParser._check_value"
+      "name": "argparse.ArgumentParser._check_value",
+      "signature": "def ArgumentParser._check_value(self, action, value)"
     },
     {
       "address": "0x49ba30",
-      "name": "argparse.ArgumentParser.format_usage"
+      "name": "argparse.ArgumentParser.format_usage",
+      "signature": "def ArgumentParser.format_usage(self)"
     },
     {
       "address": "0x49c2d0",
-      "name": "argparse.ArgumentParser.format_help"
+      "name": "argparse.ArgumentParser.format_help",
+      "signature": "def ArgumentParser.format_help(self)"
     },
     {
       "address": "0x49d460",
-      "name": "argparse.ArgumentParser._get_formatter"
+      "name": "argparse.ArgumentParser._get_formatter",
+      "signature": "def ArgumentParser._get_formatter(self)"
     },
     {
       "address": "0x49dbe0",
-      "name": "argparse.ArgumentParser._get_validation_formatter"
+      "name": "argparse.ArgumentParser._get_validation_formatter",
+      "signature": "def ArgumentParser._get_validation_formatter(self)"
     },
     {
       "address": "0x49e1e0",
-      "name": "argparse.ArgumentParser.print_usage"
+      "name": "argparse.ArgumentParser.print_usage",
+      "signature": "def ArgumentParser.print_usage(self, file)"
     },
     {
       "address": "0x49e920",
-      "name": "argparse.ArgumentParser.print_help"
+      "name": "argparse.ArgumentParser.print_help",
+      "signature": "def ArgumentParser.print_help(self, file)"
     },
     {
       "address": "0x49f060",
-      "name": "argparse.ArgumentParser.error"
+      "name": "argparse.ArgumentParser.error",
+      "signature": "def ArgumentParser.error(self, message)"
     },
     {
       "address": "0x49f950",
-      "name": "argparse.ArgumentParser._warning"
+      "name": "argparse.ArgumentParser._warning",
+      "signature": "def ArgumentParser._warning(self, message)"
     },
     {
       "address": "0x4a0250",
-      "name": "argparse.ArgumentParser._print_message"
+      "name": "argparse.ArgumentParser._print_message",
+      "signature": "def ArgumentParser._print_message(self, message, file)"
     },
     {
       "address": "0x4a0c20",
-      "name": "argparse.ArgumentParser.exit"
+      "name": "argparse.ArgumentParser.exit",
+      "signature": "def ArgumentParser.exit(self, status, message)"
     }
+  ],
+  "prototypes": [
+    "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],
   "renamed": 145,
   "slots_named": 1053,

@@ -35,6 +35,7 @@ from binaryninja import (
     log,
 )
 
+from . import types_mapper
 from .blob import CodeObject, Constant
 from .extractor import BlobLocation, member_name
 
@@ -429,6 +430,37 @@ def _resolve_slot(expression: Any, arrays: list[ModuleConstants]) -> tuple[Modul
     return None
 
 
+def _code_by_name(arrays: list[ModuleConstants], name: str, qualname: str | None) -> CodeObject | None:
+    """Pair a recovered function with its code object using names alone.
+
+    Argument 3 of ``Nuitka_Function_New`` is the code object, but on a large
+    module Binary Ninja often cannot resolve which slot it came from even when
+    argument 1 resolves cleanly -- on ``argparse`` only 10 of 145 do, leaving
+    the rest with no Python declaration to show.  Every code object is still in
+    the blob, so the pairing can be made without data flow.
+
+    A code object stores only the *first* component of its qualname, which
+    confirms the enclosing scope but cannot identify it, so a match counts only
+    when exactly one candidate fits.  On ``argparse`` that pairs 139 of 145 and
+    leaves 6 genuinely ambiguous rather than guessing at them.
+    """
+
+    wanted = qualname or name
+    scope = wanted.split('.')[0]
+    matches: list[CodeObject] = []
+
+    for array in arrays:
+        if array.is_global:
+            continue
+
+        for constant in array.constants:
+            value = constant.value
+            if isinstance(value, CodeObject) and value.name == name and value.qualname in (wanted, scope):
+                matches.append(value)
+
+    return matches[0] if len(matches) == 1 else None
+
+
 def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[RecoveredFunction]:
     """Match ``Nuitka_Function_New`` call sites to implementation addresses.
 
@@ -462,6 +494,9 @@ def find_functions(bv: BinaryView, arrays: list[ModuleConstants]) -> list[Recove
             (constant.value for _, constant in resolved if isinstance(constant.value, CodeObject)),
             None,
         )
+
+        if code is None:
+            code = _code_by_name(arrays, name, qualname)
 
         # Attribute the function to whichever module supplied one of its
         # constants; module-level names often come from the global array only.
@@ -499,10 +534,16 @@ def annotate_constants(bv: BinaryView, module: ModuleConstants) -> int:
 
 
 def apply_names(bv: BinaryView, recovered: list[RecoveredFunction]) -> int:
-    """Rename the recovered implementations, preferring qualified names."""
+    """Rename, type and document the recovered implementations.
+
+    Every implementation gets the same C prototype, and a comment carrying the
+    Python declaration it was compiled from, so the decompiled body reads
+    against the source it came from.
+    """
 
     used: set[str] = set()
     renamed = 0
+    prototype = types_mapper.nuitka_impl_prototype(bv)
 
     for entry in sorted(recovered, key=lambda item: item.address):
         function = bv.get_function_at(entry.address)
@@ -518,12 +559,24 @@ def apply_names(bv: BinaryView, recovered: list[RecoveredFunction]) -> int:
 
         bv.define_user_symbol(Symbol(SymbolType.FunctionSymbol, entry.address, name))
 
-        details = [f'Nuitka implementation of {entry.module}.{base}']
-        if entry.code is not None:
-            code = entry.code
+        if prototype is not None:
+            function.set_user_type(prototype)
+
+        details: list[str] = []
+        code = entry.code
+
+        if code is not None:
+            # The Python declaration first: it is what the reader is actually
+            # looking for, and the C prototype is identical for every one of these.
+            details.append(code.signature(base))
+            details.append('')
+
+        details.append(f'Nuitka implementation of {entry.module}.{base}')
+
+        if code is not None:
             details.append(f'defined at line {code.line_number}')
-            if code.arg_names:
-                details.append(f'arguments: {", ".join(str(a) for a in code.arg_names)}')
+            if code.free_vars:
+                details.append(f'closes over: {", ".join(str(item) for item in code.free_vars)}')
 
         function.comment = '\n'.join(details)
         renamed += 1
@@ -542,5 +595,11 @@ def analyze(bv: BinaryView, location: BlobLocation) -> HlilResult:
 
     result.functions = find_functions(bv, result.arrays)
     result.renamed = apply_names(bv, result.functions)
+
+    if result.renamed:
+        # Applying a user type only schedules reanalysis.  Without this the
+        # caller reads half-updated prototypes -- parameters still void* -- and
+        # every caller's HLIL misses out on the argument types.
+        bv.update_analysis_and_wait()
 
     return result

@@ -30,6 +30,15 @@ NUITKA_FUNCTION_TYPE: Final = 'Nuitka_FunctionObject'
 #: implementation and the second the ``mod_consts`` entry holding its name.
 NUITKA_FUNCTION_NEW: Final = 'Nuitka_Function_New'
 
+#: Every compiled function implementation shares one signature.  Confirmed
+#: against the generated ``module.<name>.c`` of each fixture -- all 145 impls
+#: in ``argparse`` declare exactly this, and Nuitka emits no other shape for
+#: the target of ``Nuitka_Function_New``.  Generators and coroutines differ
+#: only in what the body does, not in the implementation's prototype.
+NUITKA_IMPL_SIGNATURE: Final = (
+    'PyObject *impl(PyThreadState *tstate, struct Nuitka_FunctionObject const *self, PyObject **python_pars)'
+)
+
 
 @dataclasses.dataclass
 class TypeImportResult:
@@ -259,6 +268,23 @@ def inject_nuitka_types(bv: BinaryView, version: tuple[int, int] | None = None) 
         builder.append(kinds[kind], name)
 
     bv.define_user_type(NUITKA_FUNCTION_TYPE, builder.immutable_copy())
+
+
+def nuitka_impl_prototype(bv: BinaryView) -> Type | None:
+    """Return the C prototype shared by every compiled function implementation.
+
+    Parsed rather than assembled by hand so it resolves against the
+    ``PyObject`` and ``PyThreadState`` definitions already injected into *bv*.
+    Returns ``None`` when those are missing -- a prototype naming types the
+    view does not know is worse than leaving the function untyped.
+    """
+
+    try:
+        prototype, _ = bv.parse_type_string(NUITKA_IMPL_SIGNATURE)
+    except (SyntaxError, ValueError, TypeError):
+        return None
+
+    return prototype
 
 
 def _iter_symbol_names(bv: BinaryView) -> dict[str, list[int]]:

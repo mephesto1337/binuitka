@@ -36,12 +36,17 @@
   "functions": [
     {
       "address": "0x409210",
-      "name": "hello.say_hello"
+      "name": "hello.say_hello",
+      "signature": "def say_hello(name)"
     },
     {
       "address": "0x413ab0",
-      "name": "hello.test_function"
+      "name": "hello.test_function",
+      "signature": "def test_function()"
     }
+  ],
+  "prototypes": [
+    "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],
   "renamed": 2,
   "slots_named": 120,

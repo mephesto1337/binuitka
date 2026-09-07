@@ -36,16 +36,22 @@
   "functions": [
     {
       "address": "0x408ec0",
-      "name": "class_.SampleClass.__init__"
+      "name": "class_.SampleClass.__init__",
+      "signature": "def SampleClass.__init__(self, parameter)"
     },
     {
       "address": "0x4096c0",
-      "name": "class_.SampleClass.print_parameter"
+      "name": "class_.SampleClass.print_parameter",
+      "signature": "def SampleClass.print_parameter(self)"
     },
     {
       "address": "0x409c60",
-      "name": "class_.SampleClass.__str__"
+      "name": "class_.SampleClass.__str__",
+      "signature": "def SampleClass.__str__(self)"
     }
+  ],
+  "prototypes": [
+    "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],
   "renamed": 3,
   "slots_named": 128,

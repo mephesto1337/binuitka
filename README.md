@@ -16,6 +16,7 @@ Clone into your Binary Ninja plugins directory as `binuitka`:
 - **Type Injection**: Injects a faithful `Nuitka_FunctionObject`. Auto-discovers and parses `Python.h` to extract structs, prototypes mapped to PLT imports, and extern globals.
 - **Constants Blob Extraction**: Locates `constant_bin` by scanning for `.bytecode\0` and validating. Builds Binary Ninja structures with `StructureBuilder`. Recursion depth for collections is capped.
 - **HLIL Behavioral Analysis**: Recursively walks the IL AST. Finds calls indicative of `Nuitka_Function_New`. Extracts addresses to map `mod_consts` and `global_constants` arrays to parsed Python strings, linking dynamically assigned names to static C implementations.
+- **Prototypes and signatures**: Every recovered implementation is given the C prototype Nuitka generates for it, and a comment carrying the Python declaration it was compiled from, rebuilt from the code object (`def SampleClass.__init__(self, parameter)`). Defaults and annotations are not stored in a code object, so they cannot be shown.
 
 ## Running the test suite
 
