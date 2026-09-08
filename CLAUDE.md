@@ -46,10 +46,12 @@ argparse           line 266 self._indent()             [method]
                    line 720 text.splitlines(?, keepends=?)
 ```
 
-What it does **not** find is the more interesting number, and it is bounded by the compiler
-rather than by the analysis. Nuitka's call helpers are ordinary linked functions, but LTO inlines
-any of them that a module uses only a few times, and an inlined one leaves no call target to
-recognise. So recovery scales with how heavily a helper is reused:
+What it does **not** find is the more interesting number, and **the cause is not yet
+established**. An earlier version of this document blamed LTO inlining; that was measured and is
+wrong. Compiling `argparse` with `--lto=no` recovers **41** calls against the LTO build's 46 --
+no better. Whatever hides the other ~450 call sites, it is not link-time optimisation, so the
+gap is more likely to be in the recogniser than in the compiler. Treat the numbers below as the
+current state, not as a ceiling:
 
 | fixture       | calls in the generated C | recovered | named |
 | :---          | ---:                     | ---:      | ---:  |
@@ -61,9 +63,23 @@ recognise. So recovery scales with how heavily a helper is reused:
 | `typing`      | 529                      | 7         | 4     |
 
 `class_` recovering nothing is **correct**, and `tests/call_oracle.py` is what establishes that:
-its generated C contains no Python-level call at all. `hello` loses its other two calls to
+its generated C contains no Python-level call at all. `hello` does lose its other two calls to
 inlining -- `test_function`'s call to `say_hello` is a bare `call *%rax` through the callable's
-own code pointer, because that helper is used once in the whole module.
+own code pointer -- but `hello` is a two-function module, and that explanation does **not**
+generalise to `argparse`, as the `--lto=no` measurement above shows.
+
+What is known about the gap, so the next attempt does not redo it:
+
+*   It is not LTO (measured, above).
+*   It is not analysis being skipped: all 278 in-scope functions have HLIL and none is skipped.
+*   It is not outlined comprehensions: the 448 non-module calls sit in 117 ordinary
+    `function__*` scopes, and there are no outline scopes at all.
+*   Of the 1037 candidate call sites collected across those bodies, the largest single target
+    (416 sites) is the qualname prologue and the next two are frame construction -- verified by
+    sampling across the whole range, not just the first few. The `CALL_*` helpers that *are*
+    classified hold only ~46 sites between them, so the invocations are not simply being
+    misclassified; they appear not to be present as direct calls at all. Why, is the open
+    question.
 
 Nothing recovered is invented: every reported call is cross-checked against the generated C and
 the harness reports zero mismatches. That is the property being defended here, so prefer losing a
@@ -355,7 +371,7 @@ Nuitka_Function_New(impl, name, qualname, code_object,    /* 12 args on Py3, 8 o
 | **Binja API (HLIL forms)**   | Calls were attributed to the `if` several statements above them, losing both the assigned result and the line number. | HLIL has two forms. The basic blocks yield **non-AST** instructions; `function.hlil.root` is the AST, where a nested body is a child of the statement containing it. A structured statement carries its branches as *operands*, so a plain recursive walk crosses into them. Walk `root`, and stop expression walks at `HighLevelILBlock`. |
 | **Binja API (identity)**     | `statement.src == call` was never true, so nothing was ever seen as assigned. | `HighLevelILInstruction` is a frozen dataclass declared `eq=False`, and every attribute access rebuilds the wrapper, so `==` compares identity. Compare `expr_index`. |
 | **Nuitka constants**         | `print` and `__main__` are tagged `ATTRIBUTE_NAME`.                        | That tag means **any interned identifier**, not "an attribute name". It cannot on its own say a call is a method call; the argument *position* and the value in front of it are what distinguish `LOOKUP_ATTRIBUTE` from a dict probe. |
-| **LTO inlining**             | `class_` recovers 0 calls, `hello` 2 of 4, `argparse` 46 of 497.            | With `-flto`, a helper is inlined wherever the linker likes, and an inlined one leaves a bare indirect `call *%rax` through the callable's own code pointer -- no target to recognise. This is **not** just a small-fixture artifact: it costs `argparse` most of its calls too. It bounds recovery from above, so measure this before blaming the classifier. `tests/call_oracle.py` says how many calls a fixture *could* yield, and confirms `class_` has none at all. |
+| **LTO inlining**             | `class_` recovers 0 calls, `hello` 2 of 4, `argparse` 46 of 506.            | Inlining a helper leaves a bare indirect `call *%rax` with no target to recognise, and it demonstrably does this in `hello`. But do **not** reach for it as the general explanation: building `argparse` with `--lto=no` recovers 41 rather than 46, so LTO is not what caps a real module. The star-args trampolines *are* inlined unconditionally -- they are emitted into the module's own translation unit, so `-O3` inlines them whatever LTO does, and raising a fixture from 6 call sites to 30 did not bring a single one back. |
 
 ## 5. Test
 
