@@ -166,22 +166,29 @@ def walk_il(instruction: HighLevelILInstruction) -> Iterator[HighLevelILInstruct
                     yield from walk_il(element)
 
 
+def iter_calls_in(function: Function) -> Iterator[HighLevelILCall]:
+    """Yield every HLIL call inside one function, once each."""
+
+    hlil = function.hlil
+    if hlil is None:
+        return
+
+    seen: set[int] = set()
+
+    for block in hlil:
+        for instruction in block:
+            for node in walk_il(instruction):
+                if isinstance(node, HighLevelILCall) and node.expr_index not in seen:
+                    seen.add(node.expr_index)
+                    yield node
+
+
 def iter_function_calls(bv: BinaryView) -> Iterator[tuple[Function, HighLevelILCall]]:
     """Yield every HLIL call in the binary, once each, with its caller."""
 
     for function in bv.functions:
-        hlil = function.hlil
-        if hlil is None:
-            continue
-
-        seen: set[int] = set()
-
-        for block in hlil:
-            for instruction in block:
-                for node in walk_il(instruction):
-                    if isinstance(node, HighLevelILCall) and node.expr_index not in seen:
-                        seen.add(node.expr_index)
-                        yield function, node
+        for call in iter_calls_in(function):
+            yield function, call
 
 
 def iter_calls(bv: BinaryView) -> Iterator[HighLevelILCall]:
