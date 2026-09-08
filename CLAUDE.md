@@ -97,6 +97,24 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
 
 ## 2. Core Components & Logic
 
+*   **Build version (`version.py`):**
+    *   Runs first, before anything reads the binary, and says which Nuitka built the module.
+        Everything downstream was verified against **4.2** and Nuitka renumbers its formats
+        between releases -- the code-object flags alone moved from 128/256/512/1024 to 1/2/4/8 --
+        so a foreign build is liable to be parsed *subtly* wrong. A mismatch is a warning, not a
+        refusal: it is the first thing to check when a build from another version misbehaves.
+    *   The version is baked into every module's `__compiled__` as literals, and unlike the call
+        helpers this is anchored on a name that survives stripping: those `SET_ITEM` macros compile
+        to calls to `PyStructSequence_SetItem`, a CPython import. The field index is a constant
+        argument, and the values lead back to constants -- the integers through whichever helper
+        boxes them, the release level through `PyUnicode_FromString`.
+    *   Found through `bv.get_code_refs` on that import rather than a sweep, since this runs before
+        everything else and a full HLIL walk of a real module costs minutes.
+    *   The expectation is read from `resources/nuitka/nuitka/Version.py` when the submodule is
+        present, so bumping it moves the expectation too -- the same arrangement as
+        `spec.check_spec_header()`. Only major and minor are compared. An *unknown* version is
+        reported at info level and never warns: on a non-Nuitka binary the blob scan says so far
+        more clearly, and a warning there would be noise.
 *   **Blob Specification (`spec.py`):**
     *   `BlobTag` / `CodeFlag` enums plus the anon/special/float-special tables.
     *   Values are baked in **and** cross-checked at runtime against
@@ -388,6 +406,10 @@ python tests/test.py --update-golden             # re-record after an intended c
     `argparse` are meant to be tracked. Recording `argparse` alone is also gentler on memory --
     `--slow --only argparse --update-golden` -- since analysing the whole corpus in one process
     has been killed by the OOM reaper.
+*   The Nuitka version detected for each fixture is asserted against the checkout rather than a
+    literal, so rebuilding the fixtures against a newer Nuitka keeps the test true. The *mismatch*
+    warning is exercised directly with synthetic versions, since every fixture agrees with the
+    plugin and so only ever covers the path that does not matter.
 *   **`tests/call_oracle.py`** reads the ground truth for call recovery straight out of the
     generated C, which states which helper is called at which Python line in which function. The
     join key is the **Python line**: an address cannot be mapped back to a line of C, but two calls

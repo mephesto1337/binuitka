@@ -231,6 +231,24 @@ def check_recovered_nothing(fixture: Fixture, task: Any, checks: test_blob.Check
     checks.equal(recovery.slots_named, 0, f'{fixture.name}: named constant slots')
 
 
+def check_nuitka_version(binuitka: Any, fixture: Fixture, task: Any, checks: test_blob.Checks) -> None:
+    """The detected build version must be the one the plugin is written for.
+
+    Compared against the Nuitka checkout rather than a literal, so bumping the
+    submodule and rebuilding the fixtures keeps this true instead of needing an
+    edit here.  A non-Nuitka binary must yield no version at all.
+    """
+
+    expected = binuitka.version.reference_version()
+
+    if fixture.negative:
+        checks.equal(task.version, None, f'{fixture.name}: a non-Nuitka binary must report no Nuitka version')
+        return
+
+    if checks.ok(task.version is not None, f'{fixture.name}: no Nuitka version detected'):
+        checks.equal(task.version.release, expected, f'{fixture.name}: detected Nuitka version')
+
+
 def check_calls_against_oracle(fixture: Fixture, task: Any, checks: test_blob.Checks) -> None:
     """Every recovered call must be one the generated C actually makes.
 
@@ -336,6 +354,8 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
         if not checks.ok(task.error is None, f'{fixture.name}: analysis raised\n{task.error}'):
             return
 
+        check_nuitka_version(binuitka, fixture, task, checks)
+
         if fixture.negative:
             check_recovered_nothing(fixture, task, checks)
             return
@@ -369,6 +389,34 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
 
     if not failures:
         checks.passed += 1
+
+
+def check_version_warning(binuitka: Any, checks: test_blob.Checks) -> None:
+    """The mismatch warning has to be exercised directly.
+
+    Every fixture is built with the version the plugin targets, so the only
+    path they cover is the agreeing one -- which is exactly the path that does
+    not matter.  Building a fixture with another Nuitka is not worth it just for
+    this, but leaving the warning itself untested would mean nobody finds out it
+    is broken until they meet the build it was written for.
+    """
+
+    module = binuitka.version
+    expected = module.reference_version()
+
+    checks.ok(
+        module.check_version(module.NuitkaVersion(major=expected[0], minor=expected[1], micro=9)) is None,
+        'a micro version difference must not warn',
+    )
+    checks.ok(
+        module.check_version(module.NuitkaVersion(major=expected[0], minor=expected[1] + 1)) is not None,
+        'a differing minor version must warn',
+    )
+    checks.ok(
+        module.check_version(module.NuitkaVersion(major=expected[0] + 1, minor=expected[1])) is not None,
+        'a differing major version must warn',
+    )
+    checks.ok(module.check_version(None) is None, 'an unknown version must not warn on its own')
 
 
 def check_unmarshal_default_off(binuitka: Any, checks: test_blob.Checks) -> None:
@@ -452,6 +500,7 @@ def main() -> int:
 
     checks = test_blob.Checks()
     check_unmarshal_default_off(binuitka, checks)
+    check_version_warning(binuitka, checks)
 
     for fixture in fixtures:
         # Corpus fixtures are megabyte-scale; a full analysis pass over one

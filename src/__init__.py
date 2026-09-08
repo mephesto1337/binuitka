@@ -14,7 +14,7 @@ from typing import Final
 
 from binaryninja import BackgroundTaskThread, BinaryView, PluginCommand, Settings, interaction, log
 
-from . import calls, extractor, hlil, spec, stubs, types_mapper
+from . import calls, extractor, hlil, spec, stubs, types_mapper, version
 
 __all__ = ['NuitkaAnalysis', 'start_analysis']
 
@@ -77,6 +77,8 @@ class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance
         self.allow_unmarshal = _annotations_enabled(bv) if allow_unmarshal is None else allow_unmarshal
         #: When set, each recovered module's stub is written here as ``<name>.pyi``.
         self.stub_directory = stub_directory
+        #: Nuitka version the module was built with, when it can be read.
+        self.version: version.NuitkaVersion | None = None
         self.location: extractor.BlobLocation | None = None
         self.types: types_mapper.TypeImportResult | None = None
         self.result: hlil.HlilResult | None = None
@@ -99,6 +101,9 @@ class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance
     def _run(self) -> None:
         for mismatch in spec.check_spec_header():
             log.log_warn(f'constants blob spec drift: {mismatch}', _LOGGER)
+
+        self.progress = 'Binuitka: detecting Nuitka version'
+        self._report_version()
 
         self.progress = 'Binuitka: injecting Python types'
         self.types = types_mapper.inject_types(self.bv)
@@ -143,6 +148,27 @@ class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance
         self._build_stubs()
 
         self.progress = 'Binuitka: done'
+
+    def _report_version(self) -> None:
+        """Say which Nuitka built this, and warn when it is not the known one.
+
+        Everything downstream -- blob tags, argument orders, helper shapes --
+        was verified against one release, and Nuitka renumbers them between
+        releases, so a mismatch means the results may be quietly wrong rather
+        than obviously missing.  Worth saying before any of it runs.
+        """
+
+        self.version = version.detect_version(self.bv)
+
+        if self.version is None:
+            log.log_info('could not determine which Nuitka version built this module', _LOGGER)
+            return
+
+        warning = version.check_version(self.version)
+        if warning is None:
+            log.log_info(f'built with Nuitka {self.version}', _LOGGER)
+        else:
+            log.log_warn(warning, _LOGGER)
 
     def _build_stubs(self) -> None:
         """Reconstruct a ``.pyi`` per module, enriched with what HLIL recovered."""
