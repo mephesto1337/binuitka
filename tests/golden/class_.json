@@ -61,6 +61,7 @@
       }
     }
   ],
+  "calls": [],
   "prototypes": [
     "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],

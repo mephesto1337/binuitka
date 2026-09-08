@@ -1050,6 +1050,428 @@
       "annotations": null
     }
   ],
+  "calls": [
+    {
+      "caller": "argparse._copy_items",
+      "address": "0x413df3",
+      "line": 149,
+      "kind": "method",
+      "callee": "?.copy",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter.__init__",
+      "address": "0x415324",
+      "line": 182,
+      "kind": "method",
+      "callee": "self._set_color",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter.__init__",
+      "address": "0x415ca4",
+      "line": 179,
+      "kind": "method",
+      "callee": "?.get_terminal_size",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter.start_section",
+      "address": "0x417069",
+      "line": 266,
+      "kind": "method",
+      "callee": "self._indent",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter._format_args",
+      "address": "0x42e714",
+      "line": 636,
+      "kind": "method",
+      "callee": "self._metavar_formatter",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter._expand_help",
+      "address": "0x4301d3",
+      "line": 664,
+      "kind": "method",
+      "callee": "self._get_help_string",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.HelpFormatter._get_default_metavar_for_optional",
+      "address": "0x4312eb",
+      "line": 706,
+      "kind": "method",
+      "callee": "action.dest.upper",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.RawDescriptionHelpFormatter._fill_text",
+      "address": "0x432de1",
+      "line": 720,
+      "kind": "method",
+      "callee": "text.splitlines",
+      "positional": 0,
+      "keywords": [
+        "keepends"
+      ]
+    },
+    {
+      "caller": "argparse.RawTextHelpFormatter._split_lines",
+      "address": "0x4361cd",
+      "line": 731,
+      "kind": "method",
+      "callee": "text.splitlines",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.Action.__call__",
+      "address": "0x43a3e6",
+      "line": 924,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.BooleanOptionalAction.__call__",
+      "address": "0x43dfaf",
+      "line": 959,
+      "kind": "method",
+      "callee": "option_string.startswith",
+      "positional": 1,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._HelpAction.__call__",
+      "address": "0x445bbf",
+      "line": 1176,
+      "kind": "method",
+      "callee": "parser.print_help",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._HelpAction.__call__",
+      "address": "0x445bf6",
+      "line": 1177,
+      "kind": "method",
+      "callee": "parser.exit",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ActionsContainer._registry_get",
+      "address": "0x455da5",
+      "line": 1480,
+      "kind": "method",
+      "callee": "?.get",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ActionsContainer.set_defaults",
+      "address": "0x456436",
+      "line": 1487,
+      "kind": "method",
+      "callee": "self._defaults.update",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ActionsContainer._add_action",
+      "address": "0x45d80f",
+      "line": 1577,
+      "kind": "method",
+      "callee": "self._check_conflict",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ActionsContainer._handle_conflict_error",
+      "address": "0x464497",
+      "line": 1728,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ArgumentGroup.add_argument_group",
+      "address": "0x467600",
+      "line": 1795,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._MutuallyExclusiveGroup._remove_action",
+      "address": "0x468237",
+      "line": 1813,
+      "kind": "method",
+      "callee": "self._container._remove_action",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._MutuallyExclusiveGroup._remove_action",
+      "address": "0x4682c7",
+      "line": 1814,
+      "kind": "method",
+      "callee": "self._group_actions.remove",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._MutuallyExclusiveGroup.add_mutually_exclusive_group",
+      "address": "0x468870",
+      "line": 1817,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ArgumentGroup.__init__",
+      "address": "0x46e7b8",
+      "line": 1767,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ArgumentGroup.__init__",
+      "address": "0x46e831",
+      "line": 1768,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse._ArgumentGroup.__init__",
+      "address": "0x46edce",
+      "line": 1762,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": [
+        "stacklevel"
+      ]
+    },
+    {
+      "caller": "argparse.ArgumentParser.parse_args",
+      "address": "0x4736c5",
+      "line": 2008,
+      "kind": "method",
+      "callee": "self.parse_known_args",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.parse_known_args",
+      "address": "0x47442e",
+      "line": 2018,
+      "kind": "method",
+      "callee": "self._parse_known_args2",
+      "positional": null,
+      "keywords": [
+        "intermixed"
+      ]
+    },
+    {
+      "caller": "argparse.ArgumentParser._match_argument",
+      "address": "0x481350",
+      "line": 2397,
+      "kind": "method",
+      "callee": "self._get_nargs_pattern",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._parse_optional",
+      "address": "0x48f3d1",
+      "line": 2453,
+      "kind": "method",
+      "callee": "arg_string.partition",
+      "positional": 1,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._parse_optional",
+      "address": "0x48f598",
+      "line": 2460,
+      "kind": "method",
+      "callee": "self._get_option_tuples",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._parse_optional",
+      "address": "0x48ff96",
+      "line": 2453,
+      "kind": "method",
+      "callee": "self._option_string_actions",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._parse_optional",
+      "address": "0x49011c",
+      "line": 2468,
+      "kind": "method",
+      "callee": "self._negative_number_matcher.match",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x490874",
+      "line": 2519,
+      "kind": "unknown",
+      "callee": null,
+      "positional": 1,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x4908dd",
+      "line": 2519,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x491700",
+      "line": 2501,
+      "kind": "method",
+      "callee": "option_string.partition",
+      "positional": 1,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x4918ac",
+      "line": 2501,
+      "kind": "parameter",
+      "callee": "option_string",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x4918cc",
+      "line": 2501,
+      "kind": "parameter",
+      "callee": "option_string",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x491bae",
+      "line": 2501,
+      "kind": "method",
+      "callee": "self._option_string_actions",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x491e22",
+      "line": 2512,
+      "kind": "method",
+      "callee": "?.startswith",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._get_option_tuples",
+      "address": "0x491ebe",
+      "line": 2512,
+      "kind": "method",
+      "callee": "self._option_string_actions",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.parse_intermixed_args",
+      "address": "0x493eb5",
+      "line": 2571,
+      "kind": "method",
+      "callee": "self.parse_known_intermixed_args",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.parse_known_intermixed_args",
+      "address": "0x494c13",
+      "line": 2589,
+      "kind": "method",
+      "callee": "self._get_positional_actions",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.format_usage",
+      "address": "0x49bb2d",
+      "line": 2703,
+      "kind": "method",
+      "callee": "self._get_formatter",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.format_help",
+      "address": "0x49c3cb",
+      "line": 2709,
+      "kind": "method",
+      "callee": "self._get_formatter",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._print_message",
+      "address": "0x4a0426",
+      "line": 2761,
+      "kind": "method",
+      "callee": "?.write",
+      "positional": null,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser._print_message",
+      "address": "0x4a0952",
+      "line": 2761,
+      "kind": "unknown",
+      "callee": null,
+      "positional": 2,
+      "keywords": []
+    },
+    {
+      "caller": "argparse.ArgumentParser.exit",
+      "address": "0x4a0ff6",
+      "line": 2771,
+      "kind": "unknown",
+      "callee": null,
+      "positional": null,
+      "keywords": []
+    }
+  ],
   "prototypes": [
     "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],

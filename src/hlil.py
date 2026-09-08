@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Iterator
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from binaryninja import (
     BinaryView,
+    Function,
     FunctionAnalysisSkipOverride,
     HighLevelILAddressOf,
     HighLevelILCall,
@@ -38,6 +39,9 @@ from binaryninja import (
 from . import types_mapper
 from .blob import BlobTag, CodeObject, Constant, decode_annotations
 from .extractor import BlobLocation, member_name
+
+if TYPE_CHECKING:
+    from .calls import CallSite
 
 #: ``loadConstantsBlob(tstate, output, name)``.
 LOADER_PARAM_COUNT: Final = 3
@@ -134,6 +138,12 @@ class HlilResult:
 
     arrays: list[ModuleConstants] = dataclasses.field(default_factory=list)
     functions: list[RecoveredFunction] = dataclasses.field(default_factory=list)
+    #: Python-level call sites, filled in by the :mod:`.calls` pass once the
+    #: implementations have been named and typed.
+    calls: list[CallSite] = dataclasses.field(default_factory=list)
+    #: Addresses of the module-body functions, i.e. the ones that build the
+    #: module's functions.  Top-level Python code compiles into these.
+    bodies: list[int] = dataclasses.field(default_factory=list)
     renamed: int = 0
     slots_named: int = 0
 
@@ -156,8 +166,8 @@ def walk_il(instruction: HighLevelILInstruction) -> Iterator[HighLevelILInstruct
                     yield from walk_il(element)
 
 
-def iter_calls(bv: BinaryView) -> Iterator[HighLevelILCall]:
-    """Yield every HLIL call in the binary, once each."""
+def iter_function_calls(bv: BinaryView) -> Iterator[tuple[Function, HighLevelILCall]]:
+    """Yield every HLIL call in the binary, once each, with its caller."""
 
     for function in bv.functions:
         hlil = function.hlil
@@ -171,10 +181,17 @@ def iter_calls(bv: BinaryView) -> Iterator[HighLevelILCall]:
                 for node in walk_il(instruction):
                     if isinstance(node, HighLevelILCall) and node.expr_index not in seen:
                         seen.add(node.expr_index)
-                        yield node
+                        yield function, node
 
 
-def _definition_source(expression: HighLevelILVar) -> HighLevelILInstruction | None:
+def iter_calls(bv: BinaryView) -> Iterator[HighLevelILCall]:
+    """Yield every HLIL call in the binary, once each."""
+
+    for _, call in iter_function_calls(bv):
+        yield call
+
+
+def definition_source(expression: HighLevelILVar) -> HighLevelILInstruction | None:
     """Return the sole defining expression of a variable, if there is one."""
 
     hlil = getattr(expression, 'function', None)
@@ -216,7 +233,7 @@ def extract_address_from_expr(  # pylint: disable=too-many-return-statements
         case HighLevelILAddressOf():
             return extract_address_from_expr(expression.src, depth + 1)
         case HighLevelILVar():
-            source = _definition_source(expression)
+            source = definition_source(expression)
             if source is None:
                 return _address_from_value(expression)
             return extract_address_from_expr(source, depth + 1)
@@ -252,7 +269,7 @@ def extract_load_address(expression: Any, depth: int = 0) -> int | None:
         case HighLevelILDeref():
             return extract_address_from_expr(expression.src, depth + 1)
         case HighLevelILVar():
-            source = _definition_source(expression)
+            source = definition_source(expression)
             if source is not None:
                 return extract_load_address(source, depth + 1)
 
@@ -426,7 +443,7 @@ def _constant_text(constant: Constant | None) -> str | None:
     return None
 
 
-def _resolve_slot(expression: Any, arrays: list[ModuleConstants]) -> tuple[ModuleConstants, Constant] | None:
+def resolve_slot(expression: Any, arrays: list[ModuleConstants]) -> tuple[ModuleConstants, Constant] | None:
     """Resolve a call argument to the constant slot it was loaded from."""
 
     address = extract_load_address(expression)
@@ -564,7 +581,7 @@ def _recover_one(
     if implementation is None or bv.get_function_at(implementation) is None:
         return None
 
-    slots = [_resolve_slot(parameter, arrays) for parameter in call.params[1:]]
+    slots = [resolve_slot(parameter, arrays) for parameter in call.params[1:]]
     resolved = [slot for slot in slots if slot is not None]
 
     name = _constant_text(slots[0][1]) if slots[0] is not None else None
@@ -595,30 +612,36 @@ def _recover_one(
 
 def find_functions(
     bv: BinaryView, arrays: list[ModuleConstants], allow_unmarshal: bool = False
-) -> list[RecoveredFunction]:
+) -> tuple[list[RecoveredFunction], set[int]]:
     """Match ``Nuitka_Function_New`` call sites to implementation addresses.
 
     The signature is ``(c_code, name, qualname, code_object, ...)`` on Python 3,
     so the name comes from argument 1 and the more specific qualified name, when
     the function is not module level, from argument 2.  Either may be served out
     of the shared ``global_constants`` array rather than the module's own.
+
+    Also returns the functions these calls were made *from*: a module builds its
+    functions in its module body, which is therefore also where its top-level
+    code lives.
     """
 
     modules = [array for array in arrays if not array.is_global]
     fallback = modules[0].display_name if len(modules) == 1 else 'nuitka'
     recovered: dict[int, RecoveredFunction] = {}
+    bodies: set[int] = set()
 
-    for call in iter_calls(bv):
+    for caller, call in iter_function_calls(bv):
         if len(call.params) < MIN_FUNCTION_NEW_PARAMS:
             continue
 
         entry = _recover_one(bv, call, arrays, fallback)
         if entry is not None:
             recovered[entry.address] = entry
+            bodies.add(caller.start)
 
     entries = list(recovered.values())
     attach_annotations(entries, arrays, allow_unmarshal)
-    return entries
+    return entries, bodies
 
 
 def _describe(constant: Constant, allow_unmarshal: bool) -> str:
@@ -719,7 +742,8 @@ def analyze(bv: BinaryView, location: BlobLocation, allow_unmarshal: bool = Fals
     for array in result.arrays:
         result.slots_named += annotate_constants(bv, array, allow_unmarshal)
 
-    result.functions = find_functions(bv, result.arrays, allow_unmarshal)
+    result.functions, bodies = find_functions(bv, result.arrays, allow_unmarshal)
+    result.bodies = sorted(bodies)
     result.renamed = apply_names(bv, result.functions)
 
     if result.renamed:

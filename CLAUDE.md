@@ -36,6 +36,44 @@ class_.so   0x408ec0 -> class_.SampleClass.__init__
 `tests/corpus/argparse` additionally recovers 145 functions and 1053 constant slots under
 `--slow`, which is the regression test for the forced-re-analysis path.
 
+**Call recovery** (`helpers.py` + `calls.py`) reads the Python calls back out of those bodies:
+
+```
+hello.say_hello    line 2   name.capitalize()          [method]
+                   line 2   print(?)                   [builtin]
+argparse           line 266 self._indent()             [method]
+                   line 706 action.dest.upper()        [method]
+                   line 720 text.splitlines(?, keepends=?)
+```
+
+What it does **not** find is the more interesting number, and it is bounded by the compiler
+rather than by the analysis. Nuitka's call helpers are ordinary linked functions, but LTO inlines
+any of them that a module uses only a few times, and an inlined one leaves no call target to
+recognise. So recovery scales with how heavily a helper is reused:
+
+| fixture       | calls in the generated C | recovered | named |
+| :---          | ---:                     | ---:      | ---:  |
+| `class_`      | 0                        | 0         | --    |
+| `hello`       | 4                        | 2         | 2     |
+| `argparse`    | 497                      | 46        | 35    |
+| `dataclasses` | 187                      | 18        | 14    |
+| `json`        | 165                      | 7         | 7     |
+| `typing`      | 529                      | 7         | 4     |
+
+`class_` recovering nothing is **correct**, and `tests/call_oracle.py` is what establishes that:
+its generated C contains no Python-level call at all. `hello` loses its other two calls to
+inlining -- `test_function`'s call to `say_hello` is a bare `call *%rax` through the callable's
+own code pointer, because that helper is used once in the whole module.
+
+Nothing recovered is invented: every reported call is cross-checked against the generated C and
+the harness reports zero mismatches. That is the property being defended here, so prefer losing a
+call to guessing one -- the pass writes names and comments into the binary view in place.
+
+Do not chase the shortfall with an inlined-dispatch recogniser without measuring first. It was
+tried and reverted: only **11 of 2529** HLIL calls inside `argparse`'s compiled bodies are
+indirect, so there is almost nothing there to recognise, and the 357 indirect instructions
+visible in `objdump` belong to Nuitka's runtime rather than to the module code.
+
 Those names are the regression baseline, and they now live in `tests/golden/*.json` rather than in
 this document -- the harness compares against the files, so update them with
 `python tests/test.py --update-golden` when a change is intended. Expect ~317 CPython types
@@ -167,6 +205,73 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
         address a value was *loaded from*. Both tolerate `Undetermined` data flow.
     *   Maps `mod_consts` / `global_constants` `.bss` arrays to parsed Python strings, linking
         dynamically assigned names back to the static C implementations.
+*   **Call helper recognition (`helpers.py`):**
+    *   Nuitka does not emit a Python call as an indirect call through a callable. It calls one of
+        a *family* of C helpers chosen by the shape of the call site --
+        `CALL_FUNCTION_WITH_SINGLE_ARG`, `CALL_FUNCTION_WITH_ARGS<N>`, `CALL_METHOD_NO_ARGS`, the
+        `_KW_SPLIT` / `_VECTORCALL` variants and so on. `calling_generated.h` declares 117; the six
+        fixtures use 30. `N > 10` is generated per build into `__helpers.c`
+        (`tests/corpus/dataclasses` has a `CALL_FUNCTION_WITH_ARGS11`), so arity is never capped.
+    *   **None of them can be identified by name, and no signature database is possible.** The
+        module links `-flto=4 -fno-fat-lto-objects -fvisibility=hidden` and is then stripped:
+        `nm -D` gives exactly one defined symbol (`PyInit_<module>`) plus ~207 CPython imports, and
+        the build objects hold only GIMPLE -- `static_src/CompiledFunctionType.os` has a
+        **zero-length `.text`** despite listing 69 `CALL_*` symbols. Its `.gnu.lto_.ipa_sra` and
+        `.gnu.lto_.icf` sections are not decorative either: `LOOKUP_ATTRIBUTE` really is called as
+        2-argument `(source, attr)` in `hello.so`, with `tstate` dropped.
+    *   So a target is identified by the *shape of its call sites*, voted across the binary. That
+        works only because the constants are already decoded: an argument resolving to an interned
+        identifier, a trailing tuple-of-strings (`kw_names`), or the caller's own first parameter
+        (`tstate`) each mean something specific. Arity is decided by plurality and each argument
+        position votes on its own -- a whole-tuple vote is far too brittle, since Binary Ninja
+        infers a different parameter count per site for an untyped callee.
+    *   Roles resolve in dependency order, because they identify each other: the lookup idioms
+        first, then a call helper **only if its called object traces back to one of them** (which
+        is what stops `Nuitka_Frame_New(tstate, code, ...)` passing as a call), then the attribute
+        helpers last. `LOOKUP_ATTRIBUTE`, `CALL_METHOD_NO_ARGS` and `SET_ATTRIBUTE` are
+        indistinguishable by prototype, so they are split by what happens to the result: a
+        predicate's `bool` is never refcounted, and a lookup's object is overwhelmingly *called*
+        rather than merely used.
+    *   Most calls in a compiled body are not Python calls, which is worth knowing before
+        concluding the classifier is broken: of `argparse`'s 1037 candidate sites across 74
+        targets, the single largest target (**416 sites**) is the qualname concatenation Nuitka
+        emits twice at the top of every function, and the next two are frame construction. The
+        callee gate rejects all of them correctly.
+    *   Two measurements settled how the attribute helpers are split, and they are worth keeping
+        because the intuitive signal is the one that fails. Refcounting *ought* to separate a
+        `PyObject *` result from a predicate's `bool`, but Binary Ninja does not render the
+        increment consistently: every attribute helper in `argparse` scores between 0.38 and 0.46,
+        which is noise. The names do separate them, cleanly -- **0.04** of the lookup helper's
+        names are methods of the module against **0.75 to 1.00** for the three fused ones.
+    *   The scan is deliberately limited to the compiled Python bodies (the recovered
+        implementations plus the module bodies). Sweeping Nuitka's own C runtime as well poisons
+        the vote -- outside a compiled body the first parameter is not `tstate`, so every
+        three-argument runtime function starts to look like a call helper. Doing so found 166
+        "call sites" in `hello`, essentially all of them false.
+*   **Call site recovery (`calls.py`):**
+    *   Walks the compiled bodies and reports, per call: the callee's name, the positional count,
+        the keyword names, and the Python source line.
+    *   Naming the callee means crossing whichever idiom produced it -- a dict probe against
+        `builtins`, a module-level accessor thunk, or an attribute lookup whose own object is named
+        the same way. A receiver that is `python_pars[i]` is named from the recovered code object's
+        `arg_names`, which is what turns a receiver back into `self`. A chain that cannot be
+        followed yields a call with no name rather than a plausible one.
+    *   `kw_names` is always a constant tuple of `str`, which makes it the most reliable name at
+        any call site. The **positional count is only reported where there is direct evidence**:
+        a constant tuple states its own length, and a two-argument helper passes nothing. The
+        `..._WITH_ARGS<N>` forms state N only in their name, which is gone -- every N shares one C
+        signature -- leaving the run of stack slots written into the generated
+        `PyObject *call_args[N]`. That was tried and removed: checked against the generated C it
+        was wrong in *both* directions, and a call renders as `f(...)` rather than a confident
+        `f(?)` when the count is unknown. Ordering matters in the same rule -- keyword values
+        arrive as a pointer into a constant tuple, so they look exactly like a tuple of positional
+        arguments and must be tested for first. Between them these took `argparse` from 7 wrong
+        counts in 46 to 1.
+    *   The `f_lineno` store Nuitka emits before every call gives the Python line. Its offset moves
+        with the CPython version, so it is discovered rather than assumed: candidates are scored by
+        how often the value could really be a line of the function doing the calling, which the
+        recovered code objects know. Frequency alone is not enough -- on a small module several
+        offsets are written before roughly as many calls.
 
 ## 3. Verified Nuitka Formats
 
@@ -229,6 +334,10 @@ Nuitka_Function_New(impl, name, qualname, code_object,    /* 12 args on Py3, 8 o
 | **HLIL Data Flow**           | Extracting `arg.value.value` crashed on `Undetermined` variables.          | Wrapped extraction in `extract_address_from_expr` with `getattr` safety checks.                                                                                                                                                                                                                                    |
 | **Blob scanning**            | `.bytecode\0` also appears as a plain string literal (`strcmp` operand).   | Validate every candidate by actually decoding it; pick the hit yielding the most sections.                                                                                                                                                                                                                         |
 | **Skipped functions**        | On a real module, recovery found *nothing*: 0 arrays, 0 renames.            | A module's `loadConstantsBlob` call lives in its module-body function, which Binary Ninja abandons with `ExceedFunctionUpdateCountSkipReason` once it is big enough -- so the call never reaches HLIL. `find_constant_arrays` now compares what it found against the module sections the blob declares and, if an array is missing, sets `analysis_skip_override = NeverSkipFunctionAnalysis` on every skipped function and retries. Do **not** raise `analysis.limits.*` globally instead: that slows every binary and, being written to `~/.binaryninja/settings.json`, persists across sessions. |
+| **Binja API (HLIL forms)**   | Calls were attributed to the `if` several statements above them, losing both the assigned result and the line number. | HLIL has two forms. The basic blocks yield **non-AST** instructions; `function.hlil.root` is the AST, where a nested body is a child of the statement containing it. A structured statement carries its branches as *operands*, so a plain recursive walk crosses into them. Walk `root`, and stop expression walks at `HighLevelILBlock`. |
+| **Binja API (identity)**     | `statement.src == call` was never true, so nothing was ever seen as assigned. | `HighLevelILInstruction` is a frozen dataclass declared `eq=False`, and every attribute access rebuilds the wrapper, so `==` compares identity. Compare `expr_index`. |
+| **Nuitka constants**         | `print` and `__main__` are tagged `ATTRIBUTE_NAME`.                        | That tag means **any interned identifier**, not "an attribute name". It cannot on its own say a call is a method call; the argument *position* and the value in front of it are what distinguish `LOOKUP_ATTRIBUTE` from a dict probe. |
+| **LTO inlining**             | `class_` recovers 0 calls, `hello` 2 of 4, `argparse` 46 of 497.            | With `-flto`, a helper is inlined wherever the linker likes, and an inlined one leaves a bare indirect `call *%rax` through the callable's own code pointer -- no target to recognise. This is **not** just a small-fixture artifact: it costs `argparse` most of its calls too. It bounds recovery from above, so measure this before blaming the classifier. `tests/call_oracle.py` says how many calls a fixture *could* yield, and confirms `class_` has none at all. |
 
 ## 5. Test
 
@@ -272,6 +381,23 @@ python tests/test.py --update-golden             # re-record after an intended c
     Binary Ninja does *not* run over them by default: `argparse.so` alone costs about nine
     minutes, most of it the forced re-analysis described in section 4. Use
     `python tests/test.py --slow` for that.
+*   The corpus fixtures deliberately have **no golden files** (see below), but
+    `python tests/test.py --slow --update-golden` will happily create them, because the harness
+    records one for every non-negative fixture it analyses. Delete
+    `tests/golden/{dataclasses,json,typing}.json` if they reappear; only `hello`, `class_` and
+    `argparse` are meant to be tracked. Recording `argparse` alone is also gentler on memory --
+    `--slow --only argparse --update-golden` -- since analysing the whole corpus in one process
+    has been killed by the OOM reaper.
+*   **`tests/call_oracle.py`** reads the ground truth for call recovery straight out of the
+    generated C, which states which helper is called at which Python line in which function. The
+    join key is the **Python line**: an address cannot be mapped back to a line of C, but two calls
+    in one module cannot share a source line. `tests/test.py` asserts the direction that matters --
+    nothing recovered may be absent from the C, and where both sides name something (the fused
+    method's name, the positional count) they must agree. The reverse direction is deliberately not
+    asserted, because inlining legitimately destroys call sites. Note the oracle does **not** say a
+    Python method call must come back as a `CALL_METHOD_*`: Nuitka fuses the lookup into the call
+    only when it has nowhere else to go, and otherwise emits `LOOKUP_ATTRIBUTE` plus a plain
+    `CALL_FUNCTION_*`. Both are method calls in Python.
 *   **`tests/negative/`** holds binaries that are deliberately *not* Nuitka builds; the plugin must
     recover nothing from them. `plain_ext.c` is an ordinary CPython extension compiled with `cc`,
     carrying two `.bytecode\0` decoys: a bare literal, and one followed by a well-formed section

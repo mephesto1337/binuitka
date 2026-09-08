@@ -51,6 +51,26 @@
       "annotations": null
     }
   ],
+  "calls": [
+    {
+      "caller": "hello.say_hello",
+      "address": "0x409341",
+      "line": 2,
+      "kind": "method",
+      "callee": "name.capitalize",
+      "positional": 0,
+      "keywords": []
+    },
+    {
+      "caller": "hello.say_hello",
+      "address": "0x4093b4",
+      "line": 2,
+      "kind": "builtin",
+      "callee": "print",
+      "positional": null,
+      "keywords": []
+    }
+  ],
   "prototypes": [
     "PyObject*(PyThreadState* tstate, struct Nuitka_FunctionObject const* self, PyObject** python_pars)"
   ],
