@@ -29,6 +29,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import call_oracle
 import oracle
 import test_blob
 from oracle import Fixture
@@ -37,6 +38,16 @@ from oracle import Fixture
 #: what could be pulled out of the *local* Python.h, so they legitimately move
 #: with the installed CPython headers and Binary Ninja version.
 LOWER_BOUND_KEYS = frozenset({'types'})
+
+#: Call sites whose recovered argument count is known not to match the generated
+#: C, keyed by fixture and Python line.  Kept the same way as
+#: ``KNOWN_UNSUPPORTED_TAGS`` in the blob tests: reported as notes rather than
+#: failures, and *strict*, so fixing one without pruning it here fails the run.
+#:
+#: `argparse` 2761 is a call that inherits the line stored for the
+#: ``file.write(message)`` above it, so it is matched against that call's
+#: argument count rather than its own.
+KNOWN_CALL_MISMATCHES: dict[str, frozenset[int]] = {'argparse': frozenset({2761})}
 
 
 def load_plugin() -> Any:
@@ -98,6 +109,19 @@ def snapshot(fixture: Fixture, task: Any) -> dict[str, Any]:
                 'annotations': entry.annotations,
             }
             for entry in sorted(recovery.functions, key=lambda item: item.address)
+        ]
+        names = {entry.address: f'{entry.module}.{entry.qualname or entry.name}' for entry in recovery.functions}
+        result['calls'] = [
+            {
+                'caller': names.get(site.caller, hex(site.caller)),
+                'address': hex(site.address),
+                'line': site.line,
+                'kind': site.kind,
+                'callee': site.callee,
+                'positional': site.positional,
+                'keywords': list(site.keywords),
+            }
+            for site in recovery.calls
         ]
         # One prototype is shared by every implementation, so a set of size
         # other than one means the typing pass regressed.
@@ -202,8 +226,98 @@ def check_recovered_nothing(fixture: Fixture, task: Any, checks: test_blob.Check
         return
 
     checks.equal(list(recovery.functions), [], f'{fixture.name}: renamed functions in a non-Nuitka binary')
+    checks.equal(list(recovery.calls), [], f'{fixture.name}: recovered calls in a non-Nuitka binary')
     checks.equal(recovery.renamed, 0, f'{fixture.name}: renamed count')
     checks.equal(recovery.slots_named, 0, f'{fixture.name}: named constant slots')
+
+
+def check_calls_against_oracle(fixture: Fixture, task: Any, checks: test_blob.Checks) -> None:
+    """Every recovered call must be one the generated C actually makes.
+
+    The join key is the Python line: two calls in a module cannot share one, and
+    unlike an address it exists on both sides.  Only the direction that matters
+    is asserted -- nothing recovered may be absent from the C -- because the
+    reverse is expected to fall short: link-time inlining destroys the call
+    sites of any helper used only once or twice, which on a small module is most
+    of them.
+    """
+
+    recovery = task.result
+    truth = call_oracle.records(fixture.build_dir)
+
+    if recovery is None or not truth:
+        return
+
+    index = call_oracle.by_line(truth)
+    invented: list[str] = []
+    mismatched: list[tuple[int, str]] = []
+    checked = 0
+
+    for site in recovery.calls:
+        if site.line is None:
+            continue
+
+        candidates = index.get(site.line)
+        if not candidates:
+            invented.append(f'{site.callee or "?"} at line {site.line} ({site.address:#x})')
+            continue
+
+        checked += 1
+        reason = _call_disagreement(site, candidates)
+        if reason is not None:
+            mismatched.append((site.line, f'line {site.line} ({site.address:#x}): {reason}'))
+
+    for message in invented[:10]:
+        checks.failures.append(f'{fixture.name}: recovered a call the generated C does not make: {message}')
+
+    known = KNOWN_CALL_MISMATCHES.get(fixture.name, frozenset())
+
+    for line, message in mismatched[:10]:
+        if line in known:
+            checks.note(f'{fixture.name}: known call mismatch at line {line}: {message}')
+        else:
+            checks.failures.append(f'{fixture.name}: call disagrees with the generated C: {message}')
+
+    # Strict, like the blob tests: a gap that closes has to be pruned from the
+    # list, or it silently stops being checked.
+    for line in sorted(known - {line for line, _ in mismatched}):
+        checks.failures.append(
+            f'{fixture.name}: line {line} no longer disagrees with the generated C; '
+            f'remove it from KNOWN_CALL_MISMATCHES'
+        )
+
+    if not invented and not [line for line, _ in mismatched if line not in known]:
+        checks.passed += 1
+
+    named = sum(1 for site in recovery.calls if site.resolved)
+    checks.note(
+        f'{fixture.name}: {len(recovery.calls)} calls recovered of {len(truth)} in the C '
+        f'({named} named, {checked} cross-checked)'
+    )
+
+
+def _call_disagreement(site: Any, candidates: list[Any]) -> str | None:
+    """Why a recovered call cannot be any of the C calls on the same line.
+
+    Deliberately not checked: whether the call reads as a method.  Nuitka fuses
+    ``obj.method()`` into ``CALL_METHOD_*`` only when the lookup has nowhere else
+    to go, and otherwise emits ``LOOKUP_ATTRIBUTE`` plus a plain
+    ``CALL_FUNCTION_*``; both are method calls in Python, so the C helper's
+    family says nothing about how the call should read.  What the C does pin
+    down is the name looked up and the number of arguments passed.
+    """
+
+    attribute = (site.callee or '').rsplit('.', 1)[-1] if site.kind == 'method' else None
+    fused = {record.method for record in candidates if record.is_method and record.method}
+
+    if attribute and fused and attribute not in fused:
+        return f'called {attribute!r}, the C fuses a call to {sorted(fused)}'
+
+    counts = {record.positional for record in candidates}
+    if site.positional is not None and None not in counts and site.positional not in counts:
+        return f'{site.positional} positional arguments, the C passes {sorted(counts)}'
+
+    return None
 
 
 def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, update: bool) -> None:
@@ -227,6 +341,7 @@ def run_fixture(binuitka: Any, fixture: Fixture, checks: test_blob.Checks, updat
             return
 
         check_blob_matches_oracle(fixture, task, checks)
+        check_calls_against_oracle(fixture, task, checks)
         actual = snapshot(fixture, task)
 
     if update:

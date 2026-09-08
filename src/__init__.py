@@ -14,7 +14,7 @@ from typing import Final
 
 from binaryninja import BackgroundTaskThread, BinaryView, PluginCommand, Settings, interaction, log
 
-from . import extractor, hlil, spec, stubs, types_mapper
+from . import calls, extractor, hlil, spec, stubs, types_mapper
 
 __all__ = ['NuitkaAnalysis', 'start_analysis']
 
@@ -131,6 +131,12 @@ class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance
         if self.allow_unmarshal:
             log.log_info('annotation decoding enabled; unmarshalling code objects from the binary', _LOGGER)
         self.result = hlil.analyze(self.bv, self.location, self.allow_unmarshal)
+
+        # Call recovery runs last: it reads the argument data flow of the
+        # implementations, which is only typed once apply_names has run.
+        self.progress = 'Binuitka: recovering call sites'
+        self.result.calls = calls.find_calls(self.bv, self.result.arrays, self.result.functions, self.result.bodies)
+        calls.apply_comments(self.bv, self.result.calls, self.result.functions)
         self._report_recovery(self.result)
 
         self.progress = 'Binuitka: building stubs'
@@ -199,6 +205,9 @@ class NuitkaAnalysis(BackgroundTaskThread):  # pylint: disable=too-many-instance
             f'renamed {result.renamed} functions and named {result.slots_named} constant slots',
             _LOGGER,
         )
+
+        resolved = sum(1 for site in result.calls if site.resolved)
+        log.log_info(f'recovered {resolved}/{len(result.calls)} call sites with a named callee', _LOGGER)
 
 
 def start_analysis(
