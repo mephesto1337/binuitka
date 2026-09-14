@@ -15,6 +15,7 @@ where ``mod_consts`` lives, then read the constant index out of every
 from __future__ import annotations
 
 import dataclasses
+import sys
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, Final
 
@@ -506,7 +507,58 @@ def _slot_value(slots: list[Any], position: int) -> Constant | None:
     return None
 
 
-def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleConstants], allow_unmarshal: bool) -> int:
+def _annotation_maps(arrays: list[ModuleConstants]) -> tuple[list[dict[str, str]], int]:
+    """Decode every ``__annotate__`` constant, and say how many were tried.
+
+    The count matters as much as the maps: a module carrying none at all and one
+    whose every map failed to unmarshal are otherwise indistinguishable.
+    """
+
+    encoded = 0
+    maps: list[dict[str, str]] = []
+
+    for array in arrays:
+        if array.is_global:
+            continue
+
+        for constant in array.constants:
+            if constant.tag is BlobTag.BLOB_DATA and isinstance(constant.value, (bytes, bytearray)):
+                encoded += 1
+                decoded = decode_annotations(bytes(constant.value))
+                if decoded:
+                    maps.append(decoded)
+
+    return maps, encoded
+
+
+def _report_undecodable(bv: BinaryView, encoded: int) -> None:
+    """Explain a clean sweep of failed unmarshals, which is rarely the binary's fault.
+
+    ``marshal``'s format changes between CPython releases, so a code object
+    written by the CPython the module was built for cannot be read by the
+    CPython running Binary Ninja.  Every decode then fails identically and the
+    module looks exactly like one carrying no annotations at all -- a long way
+    to chase for what is a one-line version mismatch, and invisible otherwise,
+    since :func:`blob.decode_annotations` reports a shape it *cannot* read the
+    same way it reports one it does not recognise.
+    """
+
+    target = types_mapper.detect_python_version(bv)
+    running = sys.version_info[:2]
+
+    detail = ''
+    if target != running:
+        detail = (
+            f'; it was built for CPython {target[0]}.{target[1]} and Binary Ninja is running '
+            f'{running[0]}.{running[1]}, whose marshal cannot read the other'
+        )
+
+    log.log_warn(f"none of this module's {encoded} annotation constants could be decoded{detail}", _LOGGER)
+
+
+def attach_annotations(
+    bv: BinaryView, recovered: list[RecoveredFunction], arrays: list[ModuleConstants], allow_unmarshal: bool
+) -> int:
     """Pair each decoded ``__annotate__`` map with the function it belongs to.
 
     Nothing in the marshalled code says which function it annotates -- its own
@@ -519,21 +571,22 @@ def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleCo
 
     Does nothing unless *allow_unmarshal* is set, since reading the maps means
     unmarshalling data from the binary under analysis.
+
+    Reports how many maps were read and how many found a home, because every
+    step here fails silently by design: a module with no annotations, one whose
+    maps cannot be unmarshalled at all, and one whose maps stay ambiguous all
+    produce the same empty result.
     """
 
     if not allow_unmarshal:
         return 0
 
-    maps: list[dict[str, str]] = []
-    for array in arrays:
-        if array.is_global:
-            continue
-        for constant in array.constants:
-            if constant.tag is BlobTag.BLOB_DATA and isinstance(constant.value, (bytes, bytearray)):
-                decoded = decode_annotations(bytes(constant.value))
-                if decoded:
-                    maps.append(decoded)
+    maps, encoded = _annotation_maps(arrays)
 
+    if encoded and not maps:
+        _report_undecodable(bv, encoded)
+
+    read = len(maps)
     pending = [entry for entry in recovered if entry.annotated and entry.code is not None]
     attached = 0
     progress = True
@@ -557,6 +610,9 @@ def attach_annotations(recovered: list[RecoveredFunction], arrays: list[ModuleCo
             maps.remove(mapping)
             attached += 1
             progress = True
+
+    if encoded:
+        log.log_info(f'annotations: {read}/{encoded} constants decoded, {attached} paired to a function', _LOGGER)
 
     return attached
 
@@ -647,7 +703,7 @@ def find_functions(
             bodies.add(caller.start)
 
     entries = list(recovered.values())
-    attach_annotations(entries, arrays, allow_unmarshal)
+    attach_annotations(bv, entries, arrays, allow_unmarshal)
     return entries, bodies
 
 

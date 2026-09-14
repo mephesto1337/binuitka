@@ -182,7 +182,10 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
         a `BLOB_DATA` constant. `blob.decode_annotations()` reads it with a small stack machine --
         the bodies are a fixed shape (a `format > 2` guard, then one flat expression per
         annotation) and use only 13 distinct opcodes across the whole corpus, so nothing needs to
-        be executed. All 51 in the fixtures and corpus decode.
+        be executed. All 51 in the fixtures and corpus decode -- but only under a host interpreter
+        matching the module's CPython, since the unmarshalling happens in Binary Ninja's own
+        Python; see the **Host CPython version** row in section 4, which is the first thing to
+        check when a module recovers no annotations at all.
         **`marshal` is not hardened against malformed input and this data comes from the binary
         under analysis**, so a crafted `BLOB_DATA` could crash the interpreter in a way the
         surrounding `except` cannot catch. The bytecode itself is never run. Because of that this
@@ -372,6 +375,7 @@ Nuitka_Function_New(impl, name, qualname, code_object,    /* 12 args on Py3, 8 o
 | **Binja API (identity)**     | `statement.src == call` was never true, so nothing was ever seen as assigned. | `HighLevelILInstruction` is a frozen dataclass declared `eq=False`, and every attribute access rebuilds the wrapper, so `==` compares identity. Compare `expr_index`. |
 | **Nuitka constants**         | `print` and `__main__` are tagged `ATTRIBUTE_NAME`.                        | That tag means **any interned identifier**, not "an attribute name". It cannot on its own say a call is a method call; the argument *position* and the value in front of it are what distinguish `LOOKUP_ATTRIBUTE` from a dict probe. |
 | **LTO inlining**             | `class_` recovers 0 calls, `hello` 2 of 4, `argparse` 46 of 506.            | Inlining a helper leaves a bare indirect `call *%rax` with no target to recognise, and it demonstrably does this in `hello`. But do **not** reach for it as the general explanation: building `argparse` with `--lto=no` recovers 41 rather than 46, so LTO is not what caps a real module. The star-args trampolines *are* inlined unconditionally -- they are emitted into the module's own translation unit, so `-O3` inlines them whatever LTO does, and raising a fixture from 6 call sites to 30 did not bring a single one back. |
+| **Host CPython version**     | With `binuitka.decodeAnnotations` on, a module built by Nuitka 4.2 / CPython 3.14 recovered **no** annotations at all under a Binary Ninja whose embedded Python was 3.13. | `blob.decode_annotations` calls `marshal.loads` **in the interpreter running the plugin**, and marshal's format changes between releases, so a 3.13 host cannot read a code object 3.14 marshalled: it raises `ValueError: bad marshal data` and every map fails identically. The host Python must match the CPython the module was built for. This used to be invisible -- a decode failure and an unrecognised shape both return `None` -- so `attach_annotations` now logs `annotations: <read>/<encoded> constants decoded` and `_report_undecodable` names the two versions when *nothing* decodes. A plain `0/0` means the module genuinely has none: measured, `argparse`, `dataclasses` and `json` carry zero `__annotate__` maps, against 48 in `typing`. |
 
 ## 5. Test
 

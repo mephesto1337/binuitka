@@ -424,15 +424,20 @@ def check_unmarshal_default_off(binuitka: Any, checks: test_blob.Checks) -> None
 
     It unmarshals a code object out of the binary under analysis, and marshal
     is not hardened against malformed input, so the default has to be off.
+
+    Read at ``SettingsDefaultScope`` rather than the resolved value: what has to
+    hold is that the plugin *ships* with it off, and a developer who has turned
+    it on in their own ``~/.binaryninja/settings.json`` is doing nothing wrong.
+    Asserting the resolved value fails on their machine and nowhere else.
     """
 
     import binaryninja
 
-    checks.equal(
-        binaryninja.Settings().get_bool(binuitka.SETTING_DECODE_ANNOTATIONS),
-        False,
-        'binuitka.decodeAnnotations must default to off',
+    value, _ = binaryninja.Settings().get_bool_with_scope(
+        binuitka.SETTING_DECODE_ANNOTATIONS, scope=binaryninja.SettingsScope.SettingsDefaultScope
     )
+
+    checks.equal(value, False, 'binuitka.decodeAnnotations must default to off')
 
 
 def scan_log(path: str, checks: test_blob.Checks) -> None:
