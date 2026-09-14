@@ -105,7 +105,12 @@ fixture, and 120 (hello) / 128 (class_) named constant slots.
 *   Nuitka internals are **fully stripped** from the fixtures: only ~225 CPython import symbols
     survive. There is no `loadConstantsBlob`, `Nuitka_Function_New` or `mod_consts` symbol.
     Everything must be recovered behaviorally.
-*   `ruff` reads a global `~/.config/ruff/ruff.toml`: `line-length = 120`, single quotes.
+*   `ruff`, `pylint` and `pyright` are all configured from `pyproject.toml` in the repository root:
+    `line-length = 120` and single quotes for ruff, the same 120 for pylint, and pyright's
+    excludes (which is what `pyrightconfig.json` used to hold). These used to be *user-level*
+    files -- `~/.config/ruff/ruff.toml` and `~/.config/pylintrc` -- so a machine that resolved
+    them differently reformatted all of `src/` to ruff's defaults, 88 columns and double quotes.
+    Prefer `ruff format src/` from the repository root, which now needs no `--config`.
 *   A Nuitka build directory (`tests/*/*.build/`) is an invaluable oracle:
     `blobs/__constant.bin` is the exact blob, `blobs/__constant.txt` names its sections, and
     `module.<name>.c` declares the `mod_consts` struct in slot order. The `*.const` files are
